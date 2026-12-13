@@ -22,12 +22,17 @@ export function AuthProvider({ children }) {
     setUser(r.data.user);
     return r.data.user;
   }, []);
+  const loginGoogle = useCallback(async (credential) => {
+    const r = await api.post('/auth/google', { credential });
+    setUser(r.data.user);
+    return { user: r.data.user, created: r.data.created };
+  }, []);
   const logout = useCallback(async () => {
     await api.post('/auth/logout').catch(() => {});
     setUser(null);
   }, []);
 
-  return <AuthCtx.Provider value={{ user, login, register, logout }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, login, register, loginGoogle, logout }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);

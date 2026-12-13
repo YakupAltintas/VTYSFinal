@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
+import { OAuth2Client } from 'google-auth-library';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import { body } from 'express-validator';
@@ -41,6 +43,46 @@ r.post('/login', limiter,
     if (!ok) throw httpError(401, 'E-posta veya şifre hatalı');
     issueToken(res, user);
     res.json({ user: publicUser(user) });
+  }));
+
+// ---- Google ile giriş ----
+// Arayüz Google'ın verdiği kimlik belirtecini (ID token) gönderir; imzası, hedef uygulaması (aud)
+// ve süresi Google'ın açık anahtarlarıyla doğrulanır. Gizli anahtar (client secret) gerekmez.
+const googleClientId = () => process.env.GOOGLE_CLIENT_ID || '';
+let googleClient;
+
+r.get('/config', (_req, res) => res.json({ googleClientId: googleClientId() || null }));
+
+r.post('/google', limiter,
+  body('credential').isString().isLength({ min: 20, max: 4096 }).withMessage('Google kimliği eksik'),
+  validate,
+  ah(async (req, res) => {
+    if (!googleClientId()) throw httpError(503, 'Google ile giriş bu sunucuda etkin değil');
+    googleClient ??= new OAuth2Client(googleClientId());
+    let p;
+    try {
+      const ticket = await googleClient.verifyIdToken({ idToken: req.body.credential, audience: googleClientId() });
+      p = ticket.getPayload();
+    } catch {
+      throw httpError(401, 'Google kimliği doğrulanamadı, tekrar deneyin');
+    }
+    if (!p?.email || !p.email_verified) throw httpError(401, 'Google hesabının e-postası doğrulanmamış');
+    const email = p.email.toLowerCase();
+
+    let [user] = await query('SELECT * FROM users WHERE lower(email) = $1', [email]);
+    let created = false;
+    if (!user) {
+      // İlk girişte müşteri hesabı açılır. Şifreyle giriş kapalı kalsın diye kimsenin bilmediği rastgele bir şifre konur.
+      const hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const name = (p.name || email.split('@')[0]).slice(0, 100);
+      [user] = await query(
+        `INSERT INTO users (full_name, email, password_hash) VALUES ($1, $2, $3) RETURNING *`,
+        [name.length >= 2 ? name : email.split('@')[0], email, hash],
+      );
+      created = true;
+    }
+    issueToken(res, user);
+    res.status(created ? 201 : 200).json({ user: publicUser(user), created });
   }));
 
 r.post('/logout', (_req, res) => {

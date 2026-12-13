@@ -219,6 +219,9 @@ input[type='checkbox'] { width: auto; min-height: 0; accent-color: var(--brand);
 .auth > .muted { margin-top: -8px; }
 .auth-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-50); color: var(--brand); }
 .auth-alt { text-align: center; font-size: 14px; color: var(--muted); }
+.google-btn { display: flex; justify-content: center; min-height: 44px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line, #e7e1da); }
 
 .book-grid { display: grid; grid-template-columns: 440px 1fr; gap: 22px; align-items: start; }
 .result-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }

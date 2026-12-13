@@ -4,11 +4,27 @@ import { LogIn, UserPlus } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { errMsg } from '../api.js';
 import { Button, Field, useToast } from '../ui.jsx';
+import GoogleButton from '../components/GoogleButton.jsx';
 
 function useAfterAuth() {
   const nav = useNavigate();
   const loc = useLocation();
   return (user) => nav(user.role === 'admin' ? '/yonetim' : loc.state?.from || '/rezervasyonlarim', { replace: true });
+}
+
+/** Google düğmesinden gelen kimlikle giriş yapar (hesap yoksa açılır). */
+function useGoogleLogin(setError) {
+  const { loginGoogle } = useAuth();
+  const after = useAfterAuth();
+  const toast = useToast();
+  return async (credential) => {
+    setError('');
+    try {
+      const { user: u, created } = await loginGoogle(credential);
+      toast(created ? `Hesabınız oluşturuldu, hoş geldiniz ${u.full_name}` : `Hoş geldiniz, ${u.full_name}`);
+      after(u);
+    } catch (e) { setError(errMsg(e)); }
+  };
 }
 
 export function Login() {
@@ -19,6 +35,7 @@ export function Login() {
   const [f, setF] = useState({ email: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const onGoogle = useGoogleLogin(setError);
   if (user) return <Navigate to={user.role === 'admin' ? '/yonetim' : '/'} replace />;
 
   const submit = async (e) => {
@@ -38,6 +55,7 @@ export function Login() {
         <h1>Giriş yap</h1>
         <p className="muted">Rezervasyonlarınızı yönetmek için hesabınıza giriş yapın.</p>
         {error && <div className="notice error">{error}</div>}
+        <GoogleButton onCredential={onGoogle} text="signin_with" />
         <Field label="E-posta">
           <input type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
         </Field>
@@ -59,6 +77,7 @@ export function Register() {
   const [f, setF] = useState({ full_name: '', email: '', phone: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const onGoogle = useGoogleLogin(setError);
   if (user) return <Navigate to="/" replace />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -79,6 +98,7 @@ export function Register() {
         <h1>Kayıt ol</h1>
         <p className="muted">Birkaç bilgiyle hesabınızı oluşturun, hemen rezervasyon yapın.</p>
         {error && <div className="notice error">{error}</div>}
+        <GoogleButton onCredential={onGoogle} text="signup_with" />
         <Field label="Ad soyad"><input value={f.full_name} onChange={set('full_name')} autoComplete="name" required minLength={2} /></Field>
         <Field label="E-posta"><input type="email" value={f.email} onChange={set('email')} autoComplete="email" required /></Field>
         <Field label="Telefon" hint="İsteğe bağlı"><input type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" placeholder="05xx xxx xx xx" /></Field>

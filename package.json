@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Vercel dağıtımı için kök paket: api/index.js sunucusuz fonksiyonunun bağımlılıkları (server/package.json ile aynı)",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
@@ -13,6 +15,7 @@
     "express": "^4.21.1",
     "express-rate-limit": "^7.4.1",
     "express-validator": "^7.2.0",
+    "google-auth-library": "^10.9.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1"

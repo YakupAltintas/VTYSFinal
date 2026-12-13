@@ -30,7 +30,9 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Vercel / ters vekil arkasında gerçek istemci IP'si (hız sınırı için)
-app.use(helmet());
+// CSP kapalı: derlenmiş arayüz Express'ten sunulduğunda Google giriş betiği ve fontlar yüklenebilsin.
+// COOP "allow-popups": Google giriş penceresi sayfaya sonucu iletebilsin.
+app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' } }));
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
