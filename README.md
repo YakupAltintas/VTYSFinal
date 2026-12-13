@@ -1,4 +1,7 @@
-# Restoran Rezervasyon ve Menü Yönetim Sistemi (VTYS Final)
+# Restoran Rezervasyon ve Menü Yönetim Sistemi
+
+Web Veritabanı Uygulamaları dersi final projesi · Dr. Öğr. Üyesi Züleyha Yiner
+Ekip: Yakup Altintaş, Eren Özdemir
 
 React (Vite) + Node.js (Express) + PostgreSQL 18
 
