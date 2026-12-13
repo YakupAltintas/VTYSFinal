@@ -7,7 +7,9 @@ React (Vite) + Node.js (Express) + PostgreSQL 18
 - `db/demo.sql` – sunum için 10 adımlı canlı SQL demosu (3. adımdaki hata beklenen davranış)
 - `server/` – API (:3001)
 - `client/` – arayüz (:5173)
-- `docs/` – proje dokümanı ve ER diyagramı (mermaid)
+- `docs/` – proje dokümanı ve ER diyagramı (`er_diyagrami.png` / `.svg`; şema değişirse `node docs/er_diyagrami_uret.mjs docs/er_diyagrami` ile yeniden üretilir, PNG için SVG'yi tarayıcıda açıp kaydedin)
+
+![ER diyagramı](docs/er_diyagrami.png)
 
 ## Hızlı başlatma
 Veritabanı zaten kurulu. Proje klasöründe:
