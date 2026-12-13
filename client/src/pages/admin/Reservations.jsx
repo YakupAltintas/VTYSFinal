@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Check, CheckCheck, UserX, XCircle, CalendarClock, PartyPopper, RotateCcw, CalendarRange } from 'lucide-react';
 import { api, errMsg, fmtDate, fmtTime, isFuture, STATUS, TRANSITIONS } from '../../api.js';
 import { Button, Empty, Spinner, StatusBadge, useConfirm, useLoad, useToast } from '../../ui.jsx';
@@ -12,11 +13,20 @@ const ACTIONS = {
   cancelled: { label: 'İptal', icon: XCircle, variant: 'ghost-danger' },
 };
 
+const EMPTY = { from: '', to: '', status: '', q: '' };
+const fromParams = (sp) => ({
+  from: sp.get('from') || '', to: sp.get('to') || '', status: sp.get('status') || '', q: sp.get('q') || '',
+});
+
 export default function AdminReservations() {
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
-  const [filters, setFilters] = useState({ from: '', to: '', status: '', q: '' });
-  const [applied, setApplied] = useState(filters);
+  // Filtreler adres çubuğunda tutulur: genel bakıştaki kartlar buraya filtreli bağlantı verir
+  const [sp, setSp] = useSearchParams();
+  const applied = useMemo(() => fromParams(sp), [sp]);
+  const [filters, setFilters] = useState(applied);
+  useEffect(() => setFilters(applied), [applied]);
+  const setApplied = (f) => setSp(Object.fromEntries(Object.entries(f).filter(([, v]) => v)), { replace: true });
   const { data, loading, reload } = useLoad(
     () => api.get('/admin/reservations', { params: applied }).then((r) => r.data), [applied],
   );
@@ -55,7 +65,7 @@ export default function AdminReservations() {
           {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
         <Button type="submit" icon={Search}>Filtrele</Button>
-        <Button type="button" variant="ghost" icon={RotateCcw} onClick={() => { const e = { from: '', to: '', status: '', q: '' }; setFilters(e); setApplied(e); }} title="Sıfırla" />
+        <Button type="button" variant="ghost" icon={RotateCcw} onClick={() => { setFilters(EMPTY); setApplied(EMPTY); }} title="Sıfırla" />
       </form>
 
       <div className="card">

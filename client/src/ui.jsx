@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { X, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { STATUS } from './api.js';
 
@@ -61,17 +62,21 @@ export function Empty({ icon: Icon, title, children }) {
   );
 }
 
-export function Stat({ icon: Icon, label, value, sub, tone = 'brand' }) {
-  return (
-    <div className="stat card">
+/** Sayı kartı. `to` verilirse kart o sayfaya giden bir bağlantı olur. */
+export function Stat({ icon: Icon, label, value, sub, tone = 'brand', to }) {
+  const body = (
+    <>
       <div className={`stat-icon tone-${tone}`}><Icon size={20} /></div>
       <div>
         <div className="stat-label">{label}</div>
         <div className="stat-value">{value}</div>
         {sub && <div className="stat-sub">{sub}</div>}
       </div>
-    </div>
+    </>
   );
+  return to
+    ? <Link to={to} className="stat card clickable" title={`${label}: ayrıntıları gör`}>{body}</Link>
+    : <div className="stat card">{body}</div>;
 }
 
 // ---------- Bildirim (toast) ----------
