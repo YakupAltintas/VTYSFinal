@@ -1,5 +1,6 @@
-# Sunum için canlı SQL demosu. Kullanım (proje klasöründe):  .\demo.ps1
-# 3. adımdaki "no_overlap" hatası BEKLENEN davranıştır (kırmızı görünür).
+# Sunum için canlı SQL demosu (restoran_db). Kullanım (proje klasöründe):  .\demo.ps1
+# Kırmızı satırlar BEKLENEN hatalardır: kuralların veritabanında korunduğunu gösterir.
+# Demo tek transaction içinde çalışır ve sonunda ROLLBACK eder; veritabanı değişmez.
 #
 # Neden bu kadar dolambaçlı: Windows'ta psql doğrudan konsola yazınca Türkçe karakterler
 # bozuluyor. Çıktıyı PowerShell'e UTF-8 olarak okutup biz yazdırıyoruz. Hata (stderr) ile
@@ -9,8 +10,8 @@ $env:PGCLIENTENCODING = "UTF8"
 $env:LC_MESSAGES = "C"
 $psql = "C:\Program Files\PostgreSQL\18\bin\psql.exe"
 $sql = Join-Path $PSScriptRoot "db\demo.sql"
-cmd /c "call `"$psql`" -U postgres -h localhost -d restoran -f `"$sql`" 2>&1" | ForEach-Object {
-    if ($_ -match '^(psql:.*ERROR|DETAIL|ERROR)') { Write-Host $_ -ForegroundColor Red }
+cmd /c "call `"$psql`" -U postgres -h localhost -d restoran_db -f `"$sql`" 2>&1" | ForEach-Object {
+    if ($_ -match '^(psql:.*ERROR|DETAIL|ERROR|HINT|CONTEXT)') { Write-Host $_ -ForegroundColor Red }
     elseif ($_ -like '===*' -or $_ -like '>>>*') { Write-Host $_ -ForegroundColor Yellow }
     else { Write-Host $_ }
 }

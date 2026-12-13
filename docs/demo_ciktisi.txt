@@ -1,171 +1,163 @@
-Pager usage is off.
+﻿Pager usage is off.
 Border style is 2.
-Null display is "-".
->>> Hazırlık: önceki demo kayıtları temizleniyor
-DELETE 0
-DELETE 4
 
-=== ŞEMA: reservations tablosu ve kısıtları (EXCLUDE dahil) ===
-                                          Table "public.reservations"
-+--------------+-----------------------------+-----------+----------+------------------------------------------+
-|    Column    |            Type             | Collation | Nullable |                 Default                  |
-+--------------+-----------------------------+-----------+----------+------------------------------------------+
-| id           | integer                     |           | not null | nextval('reservations_id_seq'::regclass) |
-| user_id      | integer                     |           | not null |                                          |
-| table_id     | integer                     |           | not null |                                          |
-| starts_at    | timestamp without time zone |           | not null |                                          |
-| ends_at      | timestamp without time zone |           | not null |                                          |
-| guests       | integer                     |           | not null |                                          |
-| special_note | text                        |           |          |                                          |
-| status       | text                        |           | not null | 'confirmed'::text                        |
-| created_at   | timestamp without time zone |           |          | now()                                    |
-+--------------+-----------------------------+-----------+----------+------------------------------------------+
-Indexes:
-    "reservations_pkey" PRIMARY KEY, btree (id)
-    "no_overlap" EXCLUDE USING gist (table_id WITH =, tsrange(starts_at, ends_at) WITH &&) WHERE (status = 'confirmed'::text)
-Check constraints:
-    "reservations_check" CHECK (ends_at > starts_at)
-    "reservations_guests_check" CHECK (guests > 0)
-    "reservations_status_check" CHECK (status = ANY (ARRAY['confirmed'::text, 'cancelled'::text]))
-Foreign-key constraints:
-    "reservations_table_id_fkey" FOREIGN KEY (table_id) REFERENCES tables(id)
-    "reservations_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id)
-Referenced by:
-    TABLE "notification_log" CONSTRAINT "notification_log_reservation_id_fkey" FOREIGN KEY (reservation_id) REFERENCES reservations(id)
+=== 1) Şema: 9 tablo ve rezervasyon tablosundaki kısıtlar ===
++---------------------+-------+
+|        tablo        | sutun |
++---------------------+-------+
+| allergens           |     2 |
+| dining_tables       |     5 |
+| menu_categories     |     3 |
+| menu_item_allergens |     2 |
+| menu_items          |     6 |
+| notification_logs   |     5 |
+| reservations        |     9 |
+| restaurant_hours    |     5 |
+| users               |     7 |
++---------------------+-------+
+(9 rows)
 
++-------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|             kisit             |                                                                                                    tanim                                                                                                     |
++-------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| reservations_check            | CHECK ((end_at > start_at))                                                                                                                                                                                  |
+| reservations_party_size_check | CHECK ((party_size > 0))                                                                                                                                                                                     |
+| reservations_status_check     | CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'confirmed'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'no_show'::character varying])::text[]))) |
+| reservations_table_id_fkey    | FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE RESTRICT                                                                                                                                       |
+| reservations_user_id_fkey     | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE                                                                                                                                                 |
+| reservations_pkey             | PRIMARY KEY (id)                                                                                                                                                                                             |
+| no_double_booking             | EXCLUDE USING gist (table_id WITH =, tsrange(start_at, end_at) WITH &&) WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'confirmed'::character varying])::text[])))                       |
++-------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+(7 rows)
 
-=== ADIM 1: Örnek veri (kullanıcı, kategori, ürün) + listeleme ===
-INSERT 0 0
-INSERT 0 0
-INSERT 0 0
-+----+------+----------+
-| id | masa | kapasite |
-+----+------+----------+
-|  1 | M1   |        2 |
-|  2 | M2   |        2 |
-|  3 | M3   |        4 |
-|  4 | M4   |        4 |
-|  5 | M5   |        6 |
-|  6 | M6   |        8 |
-+----+------+----------+
-(6 rows)
-
-+--------------+------------------+--------+
-|   kategori   |       urun       | fiyat  |
-+--------------+------------------+--------+
-| Başlangıçlar | Mercimek Çorbası |  90.00 |
-| Ana Yemekler | Izgara Köfte     | 320.00 |
-| Ana Yemekler | Tavuk Şiş        | 280.00 |
-| Tatlılar     | Fırın Sütlaç     | 110.00 |
-+--------------+------------------+--------+
-(4 rows)
++-----------------------+---------------------------------------------------------------------------------------------------------------------------------------------+
+|      tetikleyici      |                                                                    tanim                                                                    |
++-----------------------+---------------------------------------------------------------------------------------------------------------------------------------------+
+| trg_reservation_rules | CREATE TRIGGER trg_reservation_rules BEFORE INSERT OR UPDATE ON public.reservations FOR EACH ROW EXECUTE FUNCTION check_reservation_rules() |
++-----------------------+---------------------------------------------------------------------------------------------------------------------------------------------+
+(1 row)
 
 
-=== ADIM 2: M3 masası, 15.01.2027 19:00-21:00 (BAŞARILI olmalı) ===
-+----+---------------------+---------------------+--------+--------------------------------+
-| id |      starts_at      |       ends_at       | guests |          special_note          |
-+----+---------------------+---------------------+--------+--------------------------------+
-| 39 | 2027-01-15 19:00:00 | 2027-01-15 21:00:00 |      4 | Doğum günü - pasta getirilecek |
-+----+---------------------+---------------------+--------+--------------------------------+
+=== 2) Müsait masa araması (NOT EXISTS): 15.01.2027 Cuma 19:00-21:00, 4 kişi ===
++------+----------+-------+
+| masa | kapasite | konum |
++------+----------+-------+
+|    3 |        4 | salon |
+|    4 |        4 | salon |
+|    6 |        4 | teras |
+|    5 |        6 | salon |
+|    7 |        8 | teras |
++------+----------+-------+
+(5 rows)
+
+
+=== 3) Ayşe Yılmaz, Masa 3 için 19:00-21:00 rezervasyonu yapar -> BAŞARILI ===
++----+---------+---------------------+---------------------+---------+
+| id | masa_id |      start_at       |       end_at        | status  |
++----+---------+---------------------+---------------------+---------+
+| 60 |       3 | 2027-01-15 19:00:00 | 2027-01-15 21:00:00 | pending |
++----+---------+---------------------+---------------------+---------+
 (1 row)
 
 INSERT 0 1
 
-=== ADIM 3: AYNI masa M3, 20:00-22:00 (HATA vermeli: no_overlap) ===
-psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:56: ERROR:  conflicting key value violates exclusion constraint "no_overlap"
-DETAIL:  Key (table_id, tsrange(starts_at, ends_at))=(3, ["2027-01-15 20:00:00","2027-01-15 22:00:00")) conflicts with existing key (table_id, tsrange(starts_at, ends_at))=(3, ["2027-01-15 19:00:00","2027-01-15 21:00:00")).
+>>> 4) Mehmet Kaya AYNI MASAYA 20:00-22:00 ister -> no_double_booking (EXCLUDE) ENGELLER
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:45: ERROR:  conflicting key value violates exclusion constraint "no_double_booking"
+DETAIL:  Key (table_id, tsrange(start_at, end_at))=(3, ["2027-01-15 20:00:00","2027-01-15 22:00:00")) conflicts with existing key (table_id, tsrange(start_at, end_at))=(3, ["2027-01-15 19:00:00","2027-01-15 21:00:00")).
 
-=== ADIM 4: FARKLI masa M4, aynı saat 20:00-22:00 (BAŞARILI olmalı) ===
-+----+----------+---------------------+---------------------+
-| id | table_id |      starts_at      |       ends_at       |
-+----+----------+---------------------+---------------------+
-| 41 |        4 | 2027-01-15 20:00:00 | 2027-01-15 22:00:00 |
-+----+----------+---------------------+---------------------+
+=== 5) Bitişik saat (21:00-23:00) çakışma sayılmaz: aralıklar [başlangıç, bitiş) -> BAŞARILI ===
++----+---------------------+---------------------+---------+
+| id |      start_at       |       end_at        | status  |
++----+---------------------+---------------------+---------+
+| 62 | 2027-01-15 21:00:00 | 2027-01-15 23:00:00 | pending |
++----+---------------------+---------------------+---------+
 (1 row)
 
 INSERT 0 1
 
-=== ADIM 5: M3, 21:00-23:00, ilkinin hemen ardından (BAŞARILI: [) aralık, sınır çakışma sayılmaz) ===
-+----+---------------------+---------------------+
-| id |      starts_at      |       ends_at       |
-+----+---------------------+---------------------+
-| 42 | 2027-01-15 21:00:00 | 2027-01-15 23:00:00 |
-+----+---------------------+---------------------+
-(1 row)
+>>> 6) Tetikleyici kuralları (trg_reservation_rules -> check_reservation_rules())
+    a) 2 kişilik masaya 5 kişi:
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:57: ERROR:  Kişi sayısı (5) masa kapasitesini (2) aşıyor
+CONTEXT:  PL/pgSQL function check_reservation_rules() line 15 at RAISE
+    b) Pasif masa (Masa 8):
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:60: ERROR:  Masa aktif değil
+CONTEXT:  PL/pgSQL function check_reservation_rules() line 11 at RAISE
+    c) Çalışma saati dışında (22:30-00:30):
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:63: ERROR:  Rezervasyon çalışma saatleri dışında
+CONTEXT:  PL/pgSQL function check_reservation_rules() line 34 at RAISE
+    d) Geçmiş zaman:
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:66: ERROR:  Geçmiş zamana rezervasyon yapılamaz
+CONTEXT:  PL/pgSQL function check_reservation_rules() line 24 at RAISE
 
-INSERT 0 1
+>>> 7) Saat değiştirme (UPDATE) de aynı kontrolden geçer: Ayşe saatini 20:00 olarak değiştirmek ister -> ENGELLENİR
+psql:C:/Users/yakup/Desktop/VTYSFinal/db/demo.sql:71: ERROR:  conflicting key value violates exclusion constraint "no_double_booking"
+DETAIL:  Key (table_id, tsrange(start_at, end_at))=(3, ["2027-01-15 20:00:00","2027-01-15 22:00:00")) conflicts with existing key (table_id, tsrange(start_at, end_at))=(3, ["2027-01-15 21:00:00","2027-01-15 23:00:00")).
 
-=== ADIM 6: 21:00 rezervasyonunu İPTAL et, aynı slotu başka müşteri alsın (BAŞARILI) ===
+=== 8) Durum makinesi: Ayşe iptal eder (pending -> cancelled), Zeynep aynı saati alır -> BAŞARILI ===
 +----+-----------+
 | id |  status   |
 +----+-----------+
-| 42 | cancelled |
+| 60 | cancelled |
 +----+-----------+
 (1 row)
 
 UPDATE 1
-+----+---------------------+-----------+
-| id |      starts_at      |  status   |
-+----+---------------------+-----------+
-| 43 | 2027-01-15 21:00:00 | confirmed |
-+----+---------------------+-----------+
++----+---------+---------------------+-----------+
+| id | user_id |      start_at       |  status   |
++----+---------+---------------------+-----------+
+| 67 |       4 | 2027-01-15 19:00:00 | confirmed |
++----+---------+---------------------+-----------+
 (1 row)
 
 INSERT 0 1
 
-=== ADIM 7: Müsait masa sorgusu: 15.01.2027 20:00, 4 kişi (M3 ve M4 listede OLMAMALI) ===
-+------+----------+
-| masa | kapasite |
-+------+----------+
-| M5   |        6 |
-| M6   |        8 |
-+------+----------+
-(2 rows)
-
-
-=== ADIM 8: Çalışma saatleri ve saat dışı kontrolü (02:00 ve 22:00 -> false) ===
-+-----+----------+----------+--------+
-| gun |  acilis  | kapanis  | kapali |
-+-----+----------+----------+--------+
-|   0 | 12:00:00 | 23:00:00 | f      |
-|   1 | 12:00:00 | 23:00:00 | f      |
-|   2 | 12:00:00 | 23:00:00 | f      |
-|   3 | 12:00:00 | 23:00:00 | f      |
-|   4 | 12:00:00 | 23:00:00 | f      |
-|   5 | 12:00:00 | 23:00:00 | f      |
-|   6 | 12:00:00 | 23:00:00 | f      |
-+-----+----------+----------+--------+
-(7 rows)
-
-+-------------------+----------------+
-| istenen_baslangic | saat_icinde_mi |
-+-------------------+----------------+
-| 02:00:00          | f              |
-| 19:00:00          | t              |
-| 22:00:00          | f              |
-+-------------------+----------------+
+=== 9) 15.01.2027 masa durumu (JOIN) ===
++------+--------------+-------------+------+-----------+------------+
+| masa |   musteri    |    saat     | kisi |   durum   |    not_    |
++------+--------------+-------------+------+-----------+------------+
+|    3 | Ayşe Yılmaz  | 19:00-21:00 |    4 | cancelled | Doğum günü |
+|    3 | Zeynep Demir | 19:00-21:00 |    3 | confirmed |            |
+|    3 | Mehmet Kaya  | 21:00-23:00 |    2 | pending   |            |
++------+--------------+-------------+------+-----------+------------+
 (3 rows)
 
 
-=== ADIM 9: Günlük yoğunluk raporu (15.01.2027, saat bazlı) ===
-+-------+-------------+------+
-| saat  | rezervasyon | kisi |
-+-------+-------------+------+
-| 19:00 |           1 |    4 |
-| 20:00 |           1 |    3 |
-| 21:00 |           1 |    2 |
-+-------+-------------+------+
-(3 rows)
+=== 10) Günlük yoğunluk raporu (JOIN + GROUP BY + aggregate) ===
++------------+--------------------+-------------+
+|    gun     | rezervasyon_sayisi | toplam_kisi |
++------------+--------------------+-------------+
+| 2026-10-15 |                  2 |           6 |
+| 2026-10-16 |                  1 |           5 |
+| 2026-10-19 |                  1 |           8 |
+| 2026-10-20 |                  1 |           4 |
+| 2026-10-21 |                  1 |           3 |
+| 2026-10-23 |                  2 |           8 |
+| 2026-10-25 |                  1 |           7 |
+| 2027-01-15 |                  1 |           3 |
++------------+--------------------+-------------+
+(8 rows)
 
 
-=== ADIM 10: Ayşe Demir'in rezervasyon geçmişi ===
-+----+------+---------------------+------+-----------+--------------------------------+
-| id | masa |      baslangic      | kisi |   durum   |              not_              |
-+----+------+---------------------+------+-----------+--------------------------------+
-| 42 | M3   | 2027-01-15 21:00:00 |    2 | cancelled | -                              |
-| 39 | M3   | 2027-01-15 19:00:00 |    4 | confirmed | Doğum günü - pasta getirilecek |
-+----+------+---------------------+------+-----------+--------------------------------+
-(2 rows)
+=== 11) N:N ilişki: ürünler ve alerjenleri (menu_item_allergens) ===
++--------------+--------------------+--------+-------------------------+
+|   kategori   |        urun        | fiyat  |       alerjenler        |
++--------------+--------------------+--------+-------------------------+
+| Başlangıçlar | Humus              | 150.00 | Susam                   |
+| Başlangıçlar | Kalamar Tava       | 280.00 | Gluten                  |
+| Başlangıçlar | Mercimek Çorbası   | 120.00 | Gluten, Kereviz         |
+| Ana Yemekler | Izgara Köfte       | 390.00 | Gluten, Yumurta         |
+| Ana Yemekler | Levrek Izgara      | 520.00 | -                       |
+| Ana Yemekler | Mantı              | 310.00 | Gluten, Yumurta         |
+| Ana Yemekler | Tavuk Şiş          | 340.00 | -                       |
+| Salatalar    | Çoban Salata       | 140.00 | -                       |
+| Salatalar    | Sezar Salata       | 260.00 | Gluten, Hardal, Yumurta |
+| Tatlılar     | Baklava            | 220.00 | Gluten                  |
+| Tatlılar     | Fırın Sütlaç       | 130.00 | -                       |
+| İçecekler    | Ayran              |  45.00 | -                       |
+| İçecekler    | Taze Portakal Suyu |  95.00 | -                       |
+| İçecekler    | Türk Kahvesi       |  80.00 | -                       |
++--------------+--------------------+--------+-------------------------+
+(14 rows)
 
 
-=== DEMO BİTTİ ===
+=== Demo bitti: tüm değişiklikler geri alındı (ROLLBACK), veritabanı ilk halinde. ===

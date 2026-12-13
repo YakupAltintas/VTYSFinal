@@ -1,0 +1,58 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import rateLimit from 'express-rate-limit';
+import { body } from 'express-validator';
+import { query } from '../db.js';
+import { ah, httpError } from '../errors.js';
+import { issueToken, clearToken, requireAuth } from '../auth.js';
+import { validate } from '../validate.js';
+
+const r = Router();
+const publicUser = ({ id, full_name, email, phone, role, created_at }) => ({ id, full_name, email, phone, role, created_at });
+
+// Kaba kuvvet denemelerine karşı: 15 dakikada en fazla 20 giriş/kayıt denemesi
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Çok fazla deneme yapıldı, birkaç dakika sonra tekrar deneyin' } });
+
+r.post('/register', limiter,
+  body('full_name').trim().isLength({ min: 2, max: 100 }).withMessage('Ad soyad 2-100 karakter olmalı'),
+  body('email').trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
+  body('password').isLength({ min: 6, max: 100 }).withMessage('Şifre en az 6 karakter olmalı'),
+  body('phone').optional({ values: 'falsy' }).trim().matches(/^[0-9 +()-]{7,20}$/).withMessage('Geçerli bir telefon girin'),
+  validate,
+  ah(async (req, res) => {
+    const { full_name, email, password, phone } = req.body;
+    const hash = await bcrypt.hash(password, 10);
+    const [user] = await query(
+      `INSERT INTO users (full_name, email, password_hash, phone) VALUES ($1, $2, $3, $4) RETURNING *`,
+      [full_name, email, hash, phone || null],
+    );
+    issueToken(res, user);
+    res.status(201).json({ user: publicUser(user) });
+  }));
+
+r.post('/login', limiter,
+  body('email').trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
+  body('password').notEmpty().withMessage('Şifre gerekli'),
+  validate,
+  ah(async (req, res) => {
+    const [user] = await query('SELECT * FROM users WHERE email = $1', [req.body.email]);
+    const ok = user && (await bcrypt.compare(req.body.password, user.password_hash));
+    if (!ok) throw httpError(401, 'E-posta veya şifre hatalı');
+    issueToken(res, user);
+    res.json({ user: publicUser(user) });
+  }));
+
+r.post('/logout', (_req, res) => {
+  clearToken(res);
+  res.json({ ok: true });
+});
+
+// Oturum yoksa hata değil { user: null } döner (arayüz açılışta bunu sorar)
+r.get('/me', (req, res, next) => requireAuth(req, res, (err) => (err ? res.json({ user: null }) : next())),
+  ah(async (req, res) => {
+    const [user] = await query('SELECT * FROM users WHERE id = $1', [req.user.id]);
+    res.json({ user: user ? publicUser(user) : null });
+  }));
+
+export default r;
