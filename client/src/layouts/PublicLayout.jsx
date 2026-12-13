@@ -47,7 +47,7 @@ export default function PublicLayout() {
       <footer className="footer">
         <div className="container footer-inner">
           <span>{BRAND} · Restoran Rezervasyon ve Menü Yönetim Sistemi</span>
-          <span className="muted">Web Veritabanı Uygulamaları · Final Projesi</span>
+          <span className="muted">Web Veritabanı Uygulamaları · Final Projesi · <Link to="/gizlilik">Gizlilik</Link></span>
         </div>
       </footer>
     </div>

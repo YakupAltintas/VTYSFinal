@@ -7,6 +7,7 @@ import { Login, Register } from './pages/Auth.jsx';
 import Book from './pages/Book.jsx';
 import MenuPage from './pages/Menu.jsx';
 import MyReservations from './pages/MyReservations.jsx';
+import Privacy from './pages/Privacy.jsx';
 import Dashboard from './pages/admin/Dashboard.jsx';
 import AdminReservations from './pages/admin/Reservations.jsx';
 import Schedule from './pages/admin/Schedule.jsx';
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="giris" element={<Login />} />
         <Route path="kayit" element={<Register />} />
         <Route path="rezervasyon" element={<Book />} />
+        <Route path="gizlilik" element={<Privacy />} />
         <Route path="rezervasyonlarim" element={<Protected role="customer"><MyReservations /></Protected>} />
       </Route>
 
