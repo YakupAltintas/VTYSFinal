@@ -13,7 +13,8 @@ const r = Router();
 const publicUser = ({ id, full_name, email, phone, role, created_at }) => ({ id, full_name, email, phone, role, created_at });
 
 // Kaba kuvvet denemelerine karşı: 15 dakikada en fazla 20 giriş/kayıt denemesi
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
+// (AUTH_RATE_LIMIT yalnızca yerel testlerde sınırı yükseltmek için; varsayılan 20)
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT) || 20, standardHeaders: true, legacyHeaders: false,
   message: { error: 'Çok fazla deneme yapıldı, birkaç dakika sonra tekrar deneyin' } });
 
 r.post('/register', limiter,
