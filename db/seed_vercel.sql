@@ -45,23 +45,28 @@ DECLARE
     v_active   boolean;
     v_hours    restaurant_hours%ROWTYPE;
 BEGIN
-    SELECT capacity, is_active INTO v_capacity, v_active
-    FROM dining_tables WHERE id = NEW.table_id;
-
-    IF NOT v_active THEN
-        RAISE EXCEPTION 'Masa aktif değil' USING ERRCODE = 'check_violation';
-    END IF;
-
-    IF NEW.party_size > v_capacity THEN
-        RAISE EXCEPTION 'Kişi sayısı (%) masa kapasitesini (%) aşıyor', NEW.party_size, v_capacity
-            USING ERRCODE = 'check_violation';
-    END IF;
-
-    -- Zaman yalnızca yeni kayıtta veya saat/masa değiştirildiğinde kontrol edilir
+    -- Yalnızca yeni kayıtta veya saat / masa / kişi sayısı değiştirildiğinde kontrol edilir;
+    -- salt durum değişikliği (iptal, tamamlandı, gelmedi) her zaman yapılabilir.
     IF TG_OP = 'INSERT' OR NEW.start_at <> OLD.start_at OR NEW.end_at <> OLD.end_at
-       OR NEW.table_id <> OLD.table_id THEN
+       OR NEW.table_id <> OLD.table_id OR NEW.party_size <> OLD.party_size THEN
 
-        IF NEW.start_at < now() THEN
+        SELECT capacity, is_active INTO v_capacity, v_active
+        FROM dining_tables WHERE id = NEW.table_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Masa bulunamadı' USING ERRCODE = 'check_violation';
+        END IF;
+
+        IF NOT v_active THEN
+            RAISE EXCEPTION 'Masa aktif değil' USING ERRCODE = 'check_violation';
+        END IF;
+
+        IF NEW.party_size > v_capacity THEN
+            RAISE EXCEPTION 'Kişi sayısı (%) masa kapasitesini (%) aşıyor', NEW.party_size, v_capacity
+                USING ERRCODE = 'check_violation';
+        END IF;
+
+        IF NEW.start_at < (now() AT TIME ZONE 'Europe/Istanbul') THEN
             RAISE EXCEPTION 'Geçmiş zamana rezervasyon yapılamaz' USING ERRCODE = 'check_violation';
         END IF;
 

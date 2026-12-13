@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query as q } from 'express-validator';
 import { query } from '../db.js';
 import { ah, httpError } from '../errors.js';
-import { validate, DATE_RE, TIME_RE, buildRange } from '../validate.js';
+import { validate, isRealDate, TIME_RE, buildRange } from '../validate.js';
 
 const r = Router();
 
@@ -11,7 +11,7 @@ const r = Router();
 export async function precheckSlot(start, end) {
   const [row] = await query(
     `SELECT h.is_closed, h.open_time, h.close_time,
-            $1::timestamp < now() AS in_past,
+            $1::timestamp < (now() AT TIME ZONE 'Europe/Istanbul') AS in_past,
             $1::timestamp::date <> $2::timestamp::date AS crosses_day,
             $1::timestamp::time < h.open_time OR $2::timestamp::time > h.close_time AS outside
        FROM restaurant_hours h
@@ -26,11 +26,11 @@ export async function precheckSlot(start, end) {
 
 // GET /api/tables/available?date=2026-12-20&time=19:00&party_size=4&duration=120
 r.get('/available',
-  q('date').matches(DATE_RE).withMessage('Tarih YYYY-AA-GG biçiminde olmalı'),
+  q('date').custom(isRealDate).withMessage('Geçerli bir tarih girin (YYYY-AA-GG)'),
   q('time').matches(TIME_RE).withMessage('Saat SS:DD biçiminde olmalı'),
   q('party_size').isInt({ min: 1, max: 30 }).withMessage('Kişi sayısı 1-30 arası olmalı').toInt(),
   q('duration').optional().isInt({ min: 30, max: 240 }).withMessage('Süre 30-240 dakika olmalı').toInt(),
-  q('exclude_reservation').optional().isInt().toInt(),
+  q('exclude_reservation').optional().isInt({ min: 0, max: 2147483647 }).withMessage('Geçersiz rezervasyon numarası').toInt(),
   validate,
   ah(async (req, res) => {
     const { date, time, party_size, duration = 120, exclude_reservation = 0 } = req.query;

@@ -11,7 +11,11 @@ export const pool = new pg.Pool({
   // Vercel + Neon entegrasyonu DATABASE_URL (veya POSTGRES_URL) ortam değişkenini kendisi ekler
   connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL || 'postgres://postgres@localhost:5432/restoran_db',
   max: process.env.VERCEL ? 3 : 10, // sunucusuz ortamda az bağlantı
+  connectionTimeoutMillis: 10000, // veritabanı uyanmazsa sonsuza kadar bekleme
+  idleTimeoutMillis: 30000,
 });
+// Boştaki bağlantı sunucu tarafında kapanırsa (Neon uykuya geçer, ağ kopar) süreç çökmesin
+pool.on('error', (e) => console.error('[db] boştaki bağlantı hatası:', e.message));
 
 export const query = (text, params) => pool.query(text, params).then((r) => r.rows);
 

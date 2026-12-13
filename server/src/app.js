@@ -16,10 +16,11 @@ import menuRoutes from './routes/menu.js';
 import adminRoutes from './routes/admin.js';
 
 if (!process.env.JWT_SECRET) {
-  if (process.env.DATABASE_URL && process.env.VERCEL) {
+  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (dbUrl && process.env.VERCEL) {
     // Vercel'de JWT_SECRET tanımlanmadıysa: gizli DATABASE_URL'den türetilmiş sabit bir anahtar
     // (her soğuk başlatmada aynı kalır, oturumlar düşmez). Tercihen JWT_SECRET ayrıca tanımlanmalı.
-    process.env.JWT_SECRET = crypto.createHmac('sha256', process.env.DATABASE_URL).update('restoran-jwt').digest('hex');
+    process.env.JWT_SECRET = crypto.createHmac('sha256', dbUrl).update('restoran-jwt').digest('hex');
   } else {
     // Yerel geliştirme: .env yoksa her başlatmada rastgele anahtar
     process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
@@ -29,7 +30,8 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1); // Vercel / ters vekil arkasında gerçek istemci IP'si (hız sınırı için)
+// Yalnızca Vercel'in vekil sunucusuna güven: doğrudan erişimde sahte X-Forwarded-For ile hız sınırı aşılamasın
+if (process.env.VERCEL) app.set('trust proxy', 1);
 // CSP kapalı: derlenmiş arayüz Express'ten sunulduğunda Google giriş betiği ve fontlar yüklenebilsin.
 // COOP "allow-popups": Google giriş penceresi sayfaya sonucu iletebilsin.
 app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' } }));

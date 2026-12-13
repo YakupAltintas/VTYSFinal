@@ -7,11 +7,17 @@ import { validate } from '../validate.js';
 
 const r = Router();
 const admin = [requireAuth, requireRole('admin')];
+const idParam = param('id').isInt({ min: 1, max: 2147483647 }).withMessage('Geçersiz kayıt numarası').toInt();
 
 // ---------- Herkese açık ----------
 
 // GET /api/menu — kategoriler, ürünler ve alerjenler (N:N) tek yanıtta
-r.get('/', ah(async (req, res) => {
+// ?all=1 (satışta olmayanlar da) yalnızca yönetici içindir
+const adminIfAll = (req, res, next) => (req.query.all === '1'
+  ? requireAuth(req, res, (err) => (err ? next(err) : requireRole('admin')(req, res, next)))
+  : next());
+
+r.get('/', adminIfAll, ah(async (req, res) => {
   const all = req.query.all === '1'; // yönetici paneli: satışta olmayanlar da gelsin
   const categories = await query('SELECT id, name, display_order FROM menu_categories ORDER BY display_order, name');
   const items = await query(
@@ -56,7 +62,7 @@ r.post('/categories', ...admin, ...categoryRules, validate, ah(async (req, res) 
   res.status(201).json(row);
 }));
 
-r.put('/categories/:id', ...admin, param('id').isInt().toInt(), ...categoryRules, validate, ah(async (req, res) => {
+r.put('/categories/:id', ...admin, idParam, ...categoryRules, validate, ah(async (req, res) => {
   const [row] = await query(
     'UPDATE menu_categories SET name = $2, display_order = COALESCE($3, display_order) WHERE id = $1 RETURNING *',
     [req.params.id, req.body.name, req.body.display_order],
@@ -65,7 +71,7 @@ r.put('/categories/:id', ...admin, param('id').isInt().toInt(), ...categoryRules
   res.json(row);
 }));
 
-r.delete('/categories/:id', ...admin, param('id').isInt().toInt(), validate, ah(async (req, res) => {
+r.delete('/categories/:id', ...admin, idParam, validate, ah(async (req, res) => {
   const [{ n }] = await query('SELECT COUNT(*) AS n FROM menu_items WHERE category_id = $1', [req.params.id]);
   if (n > 0) throw httpError(409, `Bu kategoride ${n} ürün var; önce ürünleri silin veya taşıyın`);
   const rows = await query('DELETE FROM menu_categories WHERE id = $1 RETURNING id', [req.params.id]);
@@ -76,13 +82,13 @@ r.delete('/categories/:id', ...admin, param('id').isInt().toInt(), validate, ah(
 // ---------- Ürünler (Admin) ----------
 
 const itemRules = [
-  body('category_id').isInt({ min: 1 }).withMessage('Kategori seçin').toInt(),
+  body('category_id').isInt({ min: 1, max: 2147483647 }).withMessage('Kategori seçin').toInt(),
   body('name').trim().isLength({ min: 1, max: 150 }).withMessage('Ürün adı 1-150 karakter olmalı'),
   body('description').optional({ values: 'null' }).trim().isLength({ max: 1000 }).withMessage('Açıklama en fazla 1000 karakter'),
   body('price').isFloat({ min: 0, max: 100000 }).withMessage('Fiyat 0 veya daha büyük olmalı').toFloat(),
   body('is_available').optional().isBoolean().withMessage('Satış durumu true/false olmalı').toBoolean(),
   body('allergen_ids').optional().isArray().withMessage('Alerjenler liste olmalı'),
-  body('allergen_ids.*').isInt({ min: 1 }).toInt(),
+  body('allergen_ids.*').isInt({ min: 1, max: 2147483647 }).withMessage('Geçersiz alerjen').toInt(),
 ];
 
 async function saveAllergens(c, itemId, ids) {
@@ -109,13 +115,13 @@ r.post('/items', ...admin, ...itemRules, validate, ah(async (req, res) => {
   res.status(201).json(row);
 }));
 
-r.put('/items/:id', ...admin, param('id').isInt().toInt(), ...itemRules, validate, ah(async (req, res) => {
-  const { category_id, name, description, price, is_available = true, allergen_ids } = req.body;
+r.put('/items/:id', ...admin, idParam, ...itemRules, validate, ah(async (req, res) => {
+  const { category_id, name, description, price, is_available, allergen_ids } = req.body;
   const row = await tx(async (c) => {
     const { rows: [item] } = await c.query(
-      `UPDATE menu_items SET category_id = $2, name = $3, description = $4, price = $5, is_available = $6
+      `UPDATE menu_items SET category_id = $2, name = $3, description = $4, price = $5, is_available = COALESCE($6, is_available)
         WHERE id = $1 RETURNING *`,
-      [req.params.id, category_id, name, description || null, price, is_available],
+      [req.params.id, category_id, name, description || null, price, is_available ?? null],
     );
     if (!item) throw httpError(404, 'Ürün bulunamadı');
     await saveAllergens(c, item.id, allergen_ids);
@@ -125,7 +131,7 @@ r.put('/items/:id', ...admin, param('id').isInt().toInt(), ...itemRules, validat
 }));
 
 // Hızlı satışa aç/kapat
-r.patch('/items/:id', ...admin, param('id').isInt().toInt(),
+r.patch('/items/:id', ...admin, idParam,
   body('is_available').isBoolean().withMessage('Satış durumu true/false olmalı').toBoolean(), validate,
   ah(async (req, res) => {
     const [row] = await query('UPDATE menu_items SET is_available = $2 WHERE id = $1 RETURNING *', [req.params.id, req.body.is_available]);
@@ -133,7 +139,7 @@ r.patch('/items/:id', ...admin, param('id').isInt().toInt(),
     res.json(row);
   }));
 
-r.delete('/items/:id', ...admin, param('id').isInt().toInt(), validate, ah(async (req, res) => {
+r.delete('/items/:id', ...admin, idParam, validate, ah(async (req, res) => {
   const rows = await query('DELETE FROM menu_items WHERE id = $1 RETURNING id', [req.params.id]);
   if (!rows.length) throw httpError(404, 'Ürün bulunamadı');
   res.json({ ok: true });

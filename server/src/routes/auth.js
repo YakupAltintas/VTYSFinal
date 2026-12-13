@@ -18,10 +18,14 @@ const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.
   message: { error: 'Çok fazla deneme yapıldı, birkaç dakika sonra tekrar deneyin' } });
 
 r.post('/register', limiter,
-  body('full_name').trim().isLength({ min: 2, max: 100 }).withMessage('Ad soyad 2-100 karakter olmalı'),
-  body('email').trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
-  body('password').isLength({ min: 6, max: 100 }).withMessage('Şifre en az 6 karakter olmalı'),
-  body('phone').optional({ values: 'falsy' }).trim().matches(/^[0-9 +()-]{7,20}$/).withMessage('Geçerli bir telefon girin'),
+  body('full_name').isString().withMessage('Ad soyad metin olmalı').bail().trim().isLength({ min: 2, max: 100 }).withMessage('Ad soyad 2-100 karakter olmalı'),
+  body('email').isString().withMessage('Geçerli bir e-posta girin').bail().trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
+  // bcrypt yalnızca ilk 72 baytı kullanır; daha uzun şifreler sessizce kesilmesin
+  body('password').isString().withMessage('Şifre metin olmalı').bail()
+    .isLength({ min: 6 }).withMessage('Şifre en az 6 karakter olmalı').bail()
+    .custom((v) => Buffer.byteLength(v) <= 72).withMessage('Şifre en fazla 72 bayt olabilir'),
+  body('phone').optional({ values: 'falsy' }).isString().withMessage('Geçerli bir telefon girin').bail().trim()
+    .matches(/^(?=(?:\D*\d){7,15}\D*$)[0-9 +()-]{7,20}$/).withMessage('Geçerli bir telefon girin'),
   validate,
   ah(async (req, res) => {
     const { full_name, email, password, phone } = req.body;
@@ -35,8 +39,8 @@ r.post('/register', limiter,
   }));
 
 r.post('/login', limiter,
-  body('email').trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
-  body('password').notEmpty().withMessage('Şifre gerekli'),
+  body('email').isString().withMessage('Geçerli bir e-posta girin').bail().trim().isEmail().withMessage('Geçerli bir e-posta girin').normalizeEmail({ gmail_remove_dots: false }),
+  body('password').isString().withMessage('Şifre gerekli').bail().notEmpty().withMessage('Şifre gerekli'),
   validate,
   ah(async (req, res) => {
     const [user] = await query('SELECT * FROM users WHERE email = $1', [req.body.email]);
@@ -81,6 +85,11 @@ r.post('/google', limiter,
         [name.length >= 2 ? name : email.split('@')[0], email, hash],
       );
       created = true;
+    } else if (user.role === 'customer') {
+      // Kayıtta e-posta doğrulanmadığı için başkası bu adresle şifreli hesap açmış olabilir.
+      // Gerçek sahibi Google ile kanıtladı: eski (doğrulanmamış) şifreyi geçersiz kıl.
+      const hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      await query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, hash]);
     }
     issueToken(res, user);
     res.status(created ? 201 : 200).json({ user: publicUser(user), created });

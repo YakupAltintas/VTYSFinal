@@ -3,7 +3,7 @@ import { body, param, query as q } from 'express-validator';
 import { query } from '../db.js';
 import { ah, httpError } from '../errors.js';
 import { requireAuth, requireRole } from '../auth.js';
-import { validate, DATE_RE, TIME_RE } from '../validate.js';
+import { validate, isRealDate, TIME_RE } from '../validate.js';
 
 const r = Router();
 r.use(requireAuth, requireRole('admin'));
@@ -42,8 +42,9 @@ const tableRules = [
   body('table_no').isInt({ min: 1, max: 999 }).withMessage('Masa numarası 1-999 arası olmalı').toInt(),
   body('capacity').isInt({ min: 1, max: 30 }).withMessage('Kapasite 1-30 arası olmalı').toInt(),
   body('location').optional({ values: 'null' }).trim().isLength({ max: 50 }).withMessage('Konum en fazla 50 karakter'),
-  body('is_active').optional().isBoolean().toBoolean(),
+  body('is_active').optional().isBoolean().withMessage('Aktiflik true/false olmalı').toBoolean(),
 ];
+const idParam = param('id').isInt({ min: 1, max: 2147483647 }).withMessage('Geçersiz kayıt numarası').toInt();
 
 r.get('/tables', ah(async (_req, res) => {
   res.json(await query(
@@ -64,24 +65,27 @@ r.post('/tables', ...tableRules, validate, ah(async (req, res) => {
   res.status(201).json(row);
 }));
 
-r.put('/tables/:id', param('id').isInt().toInt(), ...tableRules, validate, ah(async (req, res) => {
-  const { table_no, capacity, location, is_active = true } = req.body;
-  // Kapasite düşürülürken gelecekteki aktif rezervasyonlar sığmıyorsa uyar
-  const [{ n }] = await query(
-    `SELECT COUNT(*) AS n FROM reservations
-      WHERE table_id = $1 AND status IN ('pending','confirmed') AND start_at >= now() AND party_size > $2`,
+r.put('/tables/:id', idParam, ...tableRules, validate, ah(async (req, res) => {
+  const { table_no, capacity, location, is_active } = req.body;
+  // Bitmemiş aktif rezervasyonlar: kapasite onlara sığmalı, masa pasif yapılamaz
+  const [{ over, active }] = await query(
+    `SELECT COUNT(*) FILTER (WHERE party_size > $2) AS over, COUNT(*) AS active FROM reservations
+      WHERE table_id = $1 AND status IN ('pending','confirmed') AND end_at >= now()`,
     [req.params.id, capacity],
   );
-  if (n > 0) throw httpError(409, `Bu masada yeni kapasiteyi aşan ${n} aktif rezervasyon var`);
+  if (over > 0) throw httpError(409, `Bu masada yeni kapasiteyi aşan ${over} aktif rezervasyon var`);
+  if (is_active === false && active > 0)
+    throw httpError(409, `Bu masada ${active} aktif rezervasyon var; önce onları iptal edin veya taşıyın`);
   const [row] = await query(
-    'UPDATE dining_tables SET table_no = $2, capacity = $3, location = $4, is_active = $5 WHERE id = $1 RETURNING *',
-    [req.params.id, table_no, capacity, location || null, is_active],
+    `UPDATE dining_tables SET table_no = $2, capacity = $3, location = $4, is_active = COALESCE($5, is_active)
+      WHERE id = $1 RETURNING *`,
+    [req.params.id, table_no, capacity, location || null, is_active ?? null],
   );
   if (!row) throw httpError(404, 'Masa bulunamadı');
   res.json(row);
 }));
 
-r.delete('/tables/:id', param('id').isInt().toInt(), validate, ah(async (req, res) => {
+r.delete('/tables/:id', idParam, validate, ah(async (req, res) => {
   const [{ n }] = await query('SELECT COUNT(*) AS n FROM reservations WHERE table_id = $1', [req.params.id]);
   if (n > 0) throw httpError(409, `Bu masanın ${n} rezervasyon kaydı var; silmek yerine pasif yapın`);
   const rows = await query('DELETE FROM dining_tables WHERE id = $1 RETURNING id', [req.params.id]);
@@ -91,10 +95,10 @@ r.delete('/tables/:id', param('id').isInt().toInt(), validate, ah(async (req, re
 
 // ---------- Tüm rezervasyonlar ----------
 r.get('/reservations',
-  q('from').optional({ values: 'falsy' }).matches(DATE_RE),
-  q('to').optional({ values: 'falsy' }).matches(DATE_RE),
-  q('status').optional({ values: 'falsy' }).isIn(['pending', 'confirmed', 'completed', 'cancelled', 'no_show']),
-  q('q').optional().trim().isLength({ max: 100 }),
+  q('from').optional({ values: 'falsy' }).custom(isRealDate).withMessage('Geçerli bir başlangıç tarihi girin'),
+  q('to').optional({ values: 'falsy' }).custom(isRealDate).withMessage('Geçerli bir bitiş tarihi girin'),
+  q('status').optional({ values: 'falsy' }).isIn(['pending', 'confirmed', 'completed', 'cancelled', 'no_show']).withMessage('Geçersiz durum'),
+  q('q').optional().isString().withMessage('Arama metni geçersiz').bail().trim().isLength({ max: 100 }).withMessage('Arama en fazla 100 karakter'),
   validate,
   ah(async (req, res) => {
     const { from, to, status, q: search } = req.query;
@@ -107,16 +111,17 @@ r.get('/reservations',
         WHERE ($1::date IS NULL OR r.start_at >= $1::date)
           AND ($2::date IS NULL OR r.start_at < $2::date + 1)
           AND ($3::text IS NULL OR r.status = $3)
-          AND ($4::text IS NULL OR u.full_name ILIKE '%' || $4 || '%' OR u.email ILIKE '%' || $4 || '%'
-               OR r.occasion_note ILIKE '%' || $4 || '%')
+          AND ($4::text IS NULL OR strpos(lower(concat_ws(' ', u.full_name, u.email, r.occasion_note) COLLATE "tr-TR-x-icu"),
+                                          lower($4 COLLATE "tr-TR-x-icu")) > 0)
         ORDER BY r.start_at DESC
         LIMIT 500`,
+      // Türkçe büyük/küçük harf (İ/ı, Ş/ş) ICU kuralıyla; strpos ile % ve _ joker karakter sayılmaz
       [from || null, to || null, status || null, search || null],
     ));
   }));
 
 // Günlük masa planı: o gün her masanın rezervasyonları (zaman çizelgesi için)
-r.get('/schedule', q('date').matches(DATE_RE).withMessage('Tarih gerekli'), validate, ah(async (req, res) => {
+r.get('/schedule', q('date').custom(isRealDate).withMessage('Tarih gerekli'), validate, ah(async (req, res) => {
   const { date } = req.query;
   const [hours] = await query('SELECT * FROM restaurant_hours WHERE day_of_week = EXTRACT(DOW FROM $1::date)', [date]);
   const tables = await query('SELECT * FROM dining_tables ORDER BY table_no');
@@ -133,11 +138,14 @@ r.get('/schedule', q('date').matches(DATE_RE).withMessage('Tarih gerekli'), vali
 // ---------- Raporlar ----------
 // Günlük yoğunluk raporu (JOIN + GROUP BY + aggregate), belgedeki sorgunun genişletilmiş hali
 r.get('/reports/daily',
-  q('from').matches(DATE_RE).withMessage('Başlangıç tarihi gerekli'),
-  q('to').matches(DATE_RE).withMessage('Bitiş tarihi gerekli'),
+  q('from').custom(isRealDate).withMessage('Başlangıç tarihi gerekli'),
+  q('to').custom(isRealDate).withMessage('Bitiş tarihi gerekli'),
   validate,
   ah(async (req, res) => {
     const { from, to } = req.query;
+    const span = (Date.parse(to) - Date.parse(from)) / 86400000;
+    if (span < 0) throw httpError(400, 'Başlangıç tarihi bitişten sonra olamaz');
+    if (span > 366) throw httpError(400, 'Rapor aralığı en fazla 1 yıl olabilir');
     const days = await query(
       `SELECT d::date AS gun,
               COUNT(r.id) FILTER (WHERE r.status IN ('confirmed','completed')) AS rezervasyon_sayisi,
@@ -172,7 +180,7 @@ r.get('/reports/daily',
   }));
 
 r.get('/reports/weekly',
-  q('weeks').optional().isInt({ min: 1, max: 52 }).toInt(),
+  q('weeks').optional().isInt({ min: 1, max: 52 }).withMessage('Hafta sayısı 1-52 arası olmalı').toInt(),
   validate,
   ah(async (req, res) => {
     const weeks = req.query.weeks || 8;
@@ -192,14 +200,22 @@ r.get('/reports/weekly',
 
 // ---------- Çalışma saatleri ----------
 r.put('/hours/:day',
-  param('day').isInt({ min: 0, max: 6 }).toInt(),
-  body('is_closed').isBoolean().toBoolean(),
+  param('day').isInt({ min: 0, max: 6 }).withMessage('Gün 0 (Pazar) - 6 (Cumartesi) arası olmalı').toInt(),
+  body('is_closed').isBoolean().withMessage('Kapalı bilgisi true/false olmalı').toBoolean(),
   body('open_time').if(body('is_closed').equals('false')).matches(TIME_RE).withMessage('Açılış saati SS:DD olmalı'),
   body('close_time').if(body('is_closed').equals('false')).matches(TIME_RE).withMessage('Kapanış saati SS:DD olmalı'),
   validate,
   ah(async (req, res) => {
     const { is_closed, open_time, close_time } = req.body;
     if (!is_closed && open_time >= close_time) throw httpError(400, 'Açılış saati kapanıştan önce olmalı');
+    // Yeni saatlerin dışında kalacak, henüz bitmemiş aktif rezervasyon varsa değişikliğe izin verme
+    const [{ n }] = await query(
+      `SELECT COUNT(*) AS n FROM reservations
+        WHERE status IN ('pending','confirmed') AND end_at >= now() AND EXTRACT(DOW FROM start_at) = $1
+          AND ($2 OR start_at::time < $3::time OR end_at::time > $4::time OR end_at::date > start_at::date)`,
+      [req.params.day, is_closed, is_closed ? '00:00' : open_time, is_closed ? '23:59' : close_time],
+    );
+    if (n > 0) throw httpError(409, `Bu değişiklik ${n} aktif rezervasyonu saat dışında bırakıyor; önce onları iptal edin veya taşıyın`);
     const [row] = await query(
       `INSERT INTO restaurant_hours (day_of_week, open_time, close_time, is_closed) VALUES ($1, $2, $3, $4)
        ON CONFLICT (day_of_week) DO UPDATE SET open_time = EXCLUDED.open_time, close_time = EXCLUDED.close_time,
@@ -229,9 +245,11 @@ r.get('/customers', ah(async (_req, res) => {
   res.json(await query(
     `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.created_at,
             COUNT(r.id) AS total, COUNT(r.id) FILTER (WHERE r.status = 'completed') AS completed,
-            COUNT(r.id) FILTER (WHERE r.status = 'no_show') AS no_show, MAX(r.start_at) AS last_visit
+            COUNT(r.id) FILTER (WHERE r.status = 'no_show') AS no_show,
+            MAX(r.start_at) FILTER (WHERE r.status = 'completed') AS last_visit
        FROM users u LEFT JOIN reservations r ON r.user_id = u.id
-      GROUP BY u.id ORDER BY u.role, u.full_name`,
+      WHERE u.role = 'customer'
+      GROUP BY u.id ORDER BY u.full_name`,
   ));
 }));
 

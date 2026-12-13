@@ -3,7 +3,7 @@ import { body, param } from 'express-validator';
 import { query, tx } from '../db.js';
 import { ah, httpError } from '../errors.js';
 import { requireAuth } from '../auth.js';
-import { validate, DATE_RE, TIME_RE, buildRange } from '../validate.js';
+import { validate, isRealDate, TIME_RE, buildRange } from '../validate.js';
 import { logNotification } from '../notify.js';
 import { precheckSlot } from './tables.js';
 
@@ -29,16 +29,16 @@ const SELECT_FULL = `
 export const getReservation = async (id) => (await query(`${SELECT_FULL} WHERE r.id = $1`, [id]))[0];
 
 const slotRules = [
-  body('date').matches(DATE_RE).withMessage('Tarih YYYY-AA-GG biçiminde olmalı'),
+  body('date').custom(isRealDate).withMessage('Geçerli bir tarih girin (YYYY-AA-GG)'),
   body('time').matches(TIME_RE).withMessage('Saat SS:DD biçiminde olmalı'),
   body('duration').optional().isInt({ min: 30, max: 240 }).withMessage('Süre 30-240 dakika olmalı').toInt(),
 ];
 
 // POST /api/reservations — müşteri yeni rezervasyon oluşturur (durum: pending)
 r.post('/',
-  body('table_id').isInt({ min: 1 }).withMessage('Masa seçin').toInt(),
+  body('table_id').isInt({ min: 1, max: 2147483647 }).withMessage('Masa seçin').toInt(),
   body('party_size').isInt({ min: 1, max: 30 }).withMessage('Kişi sayısı 1-30 arası olmalı').toInt(),
-  body('occasion_note').optional({ values: 'falsy' }).trim().isLength({ max: 255 }).withMessage('Not en fazla 255 karakter'),
+  body('occasion_note').optional({ values: 'falsy' }).isString().withMessage('Not metin olmalı').bail().trim().isLength({ max: 255 }).withMessage('Not en fazla 255 karakter'),
   ...slotRules,
   validate,
   ah(async (req, res) => {
@@ -71,12 +71,12 @@ r.get('/my', ah(async (req, res) => {
 //   { action: "reschedule", date, time, duration, table_id?, party_size? }   sahibi veya admin
 //   { status: "confirmed" | "completed" | "no_show" | ... } yalnızca admin
 r.patch('/:id',
-  param('id').isInt().toInt(),
+  param('id').isInt({ min: 1, max: 2147483647 }).withMessage('Geçersiz kayıt numarası').toInt(),
   body('action').optional().isIn(['cancel', 'reschedule']).withMessage('Geçersiz işlem'),
   body('status').optional().isIn(Object.keys(TRANSITIONS)).withMessage('Geçersiz durum'),
-  body('table_id').optional().isInt({ min: 1 }).toInt(),
+  body('table_id').optional().isInt({ min: 1, max: 2147483647 }).withMessage('Geçersiz masa').toInt(),
   body('party_size').optional().isInt({ min: 1, max: 30 }).withMessage('Kişi sayısı 1-30 arası olmalı').toInt(),
-  body('date').if(body('action').equals('reschedule')).matches(DATE_RE).withMessage('Tarih YYYY-AA-GG biçiminde olmalı'),
+  body('date').if(body('action').equals('reschedule')).custom(isRealDate).withMessage('Geçerli bir tarih girin (YYYY-AA-GG)'),
   body('time').if(body('action').equals('reschedule')).matches(TIME_RE).withMessage('Saat SS:DD biçiminde olmalı'),
   body('duration').optional().isInt({ min: 30, max: 240 }).withMessage('Süre 30-240 dakika olmalı').toInt(),
   validate,
@@ -99,11 +99,14 @@ r.patch('/:id',
         const [start, end] = buildRange(req.body.date, req.body.time, duration);
         await precheckSlot(start, end);
         const tableId = req.body.table_id ?? cur.table_id;
-        await c.query('SELECT id FROM dining_tables WHERE id = $1 FOR UPDATE', [tableId]);
+        const { rows: [t] } = await c.query('SELECT id FROM dining_tables WHERE id = $1 FOR UPDATE', [tableId]);
+        if (!t) throw httpError(404, 'Masa bulunamadı');
+        // Müşteri onaylı rezervasyonunu değiştirirse yönetici yeniden onaylamalı
+        const status = isAdmin ? cur.status : 'pending';
         // Aynı EXCLUDE ve trigger kontrolleri UPDATE için de geçerli; hata olursa eski kayıt korunur
         await c.query(
-          'UPDATE reservations SET start_at = $2, end_at = $3, table_id = $4, party_size = $5 WHERE id = $1',
-          [id, start, end, tableId, req.body.party_size ?? cur.party_size],
+          'UPDATE reservations SET start_at = $2, end_at = $3, table_id = $4, party_size = $5, status = $6 WHERE id = $1',
+          [id, start, end, tableId, req.body.party_size ?? cur.party_size, status],
         );
         await logNotification(c, id, 'rescheduled');
         return;
@@ -111,6 +114,11 @@ r.patch('/:id',
 
       if (!TRANSITIONS[cur.status].includes(newStatus))
         throw httpError(400, `Durum "${cur.status}" iken "${newStatus}" yapılamaz`);
+      // Başlamış rezervasyonu müşteri iptal edemez; "tamamlandı/gelmedi" ancak başladıktan sonra işaretlenir
+      const { rows: [{ started }] } = await c.query(
+        "SELECT $1::timestamp <= (now() AT TIME ZONE 'Europe/Istanbul') AS started", [cur.start_at]);
+      if (newStatus === 'cancelled' && !isAdmin && started) throw httpError(400, 'Başlamış veya geçmiş bir rezervasyon iptal edilemez');
+      if (['completed', 'no_show'].includes(newStatus) && !started) throw httpError(400, 'Rezervasyon saati henüz gelmedi');
       await c.query('UPDATE reservations SET status = $2 WHERE id = $1', [id, newStatus]);
       await logNotification(c, id, newStatus);
     });
