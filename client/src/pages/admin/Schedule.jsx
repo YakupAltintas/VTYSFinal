@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 import { api, addDays, todayStr, fmtDate, dayName, fmtTime, STATUS } from '../../api.js';
-import { Button, Empty, Spinner, useLoad } from '../../ui.jsx';
+import { Button, Empty, Pending, useLoad } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -9,7 +9,7 @@ const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 /** Günlük masa planı: her masa bir satır, rezervasyonlar zaman çizelgesinde blok */
 export default function Schedule() {
   const [date, setDate] = useState(todayStr());
-  const { data, loading } = useLoad(() => api.get('/admin/schedule', { params: { date } }).then((r) => r.data), [date]);
+  const { data, error, reload } = useLoad(() => api.get('/admin/schedule', { params: { date } }).then((r) => r.data), [date]);
 
   const h = data?.hours;
   const open = h && !h.is_closed ? toMin(h.open_time) : 11 * 60;
@@ -42,7 +42,7 @@ export default function Schedule() {
             {data && ` · ${data.reservations.length} rezervasyon`}
           </span>
         </div>
-        {loading || !data ? <div className="page-center"><Spinner /></div> : h?.is_closed ? (
+        {!data ? <Pending error={error} retry={reload} /> : h?.is_closed ? (
           <Empty icon={CalendarDays} title="Restoran bu gün kapalı" />
         ) : (
           <div className="gantt">

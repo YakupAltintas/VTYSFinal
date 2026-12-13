@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { CalendarCheck2, ShieldCheck, Sparkles, Clock, Search, BookOpen, Minus, Plus } from 'lucide-react';
-import { addDays, todayStr, DAY_NAMES } from '../api.js';
+import { addDays, todayStr, DAY_NAMES, SHORT_DAYS } from '../api.js';
 import { Button, BRAND } from '../ui.jsx';
 import { useHours } from '../components/SlotPicker.jsx';
 
@@ -69,9 +69,9 @@ export default function Home() {
       <section className="container hours-strip card">
         <div className="hs-title"><Clock size={20} /><strong>Çalışma saatleri</strong></div>
         <div className="hs-days">
-          {(hours || []).map((h) => (
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (hours || []).find((h) => h.day_of_week === d)).filter(Boolean).map((h) => (
             <div key={h.day_of_week} className={h.is_closed ? 'closed' : ''}>
-              <span>{DAY_NAMES[h.day_of_week].slice(0, 3)}</span>
+              <span title={DAY_NAMES[h.day_of_week]}>{SHORT_DAYS[h.day_of_week]}</span>
               <strong>{h.is_closed ? 'Kapalı' : `${h.open_time.slice(0, 5)}–${h.close_time.slice(0, 5)}`}</strong>
             </div>
           ))}

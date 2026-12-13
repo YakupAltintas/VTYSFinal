@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, Users, Hourglass, Armchair, ArrowRight, PartyPopper, Check, XCircle } from 'lucide-react';
-import { api, errMsg, fmtDate, fmtTime, STATUS } from '../../api.js';
-import { Button, Spinner, Stat, StatusBadge, Empty, useConfirm, useLoad, useToast } from '../../ui.jsx';
+import { api, errMsg, fmtDate, fmtTime, isFuture, STATUS } from '../../api.js';
+import { Button, Pending, Stat, StatusBadge, Empty, useConfirm, useLoad, useToast } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 import { useAuth } from '../../auth.jsx';
 
@@ -20,8 +20,8 @@ export default function Dashboard() {
   const nav = useNavigate();
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
-  const { data: d, loading, reload } = useLoad(() => api.get('/admin/dashboard').then((r) => r.data));
-  if (loading || !d) return <div className="page-center"><Spinner /></div>;
+  const { data: d, error, reload } = useLoad(() => api.get('/admin/dashboard').then((r) => r.data));
+  if (!d) return <Pending error={error} retry={reload} />;
   const total = d.statusDist.reduce((s, x) => s + x.n, 0) || 1;
   const ws = weekStart(d.today);
 
@@ -70,13 +70,13 @@ export default function Dashboard() {
                   <div key={r.id} className="mini-row clickable" role="link" tabIndex={0}
                     title="Bu günün rezervasyonlarını aç"
                     onClick={() => nav(resLink({ from: day, to: day }))}
-                    onKeyDown={(e) => e.key === 'Enter' && nav(resLink({ from: day, to: day }))}>
+                    onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && nav(resLink({ from: day, to: day }))}>
                     <div className="mini-time"><strong>{fmtTime(r.start_at)}</strong><span>{fmtDate(r.start_at)}</span></div>
                     <div className="mini-main">
                       <strong>{r.full_name}</strong>
                       <span className="muted">Masa {r.table_no} · {r.party_size} kişi{r.occasion_note && <> · <PartyPopper size={13} /> {r.occasion_note}</>}</span>
                     </div>
-                    {r.status === 'pending' ? (
+                    {r.status === 'pending' && isFuture(r.start_at) ? (
                       <div className="mini-actions">
                         <Button size="sm" variant="success" icon={Check} onClick={stop(() => change(r, 'confirmed'))}>Onayla</Button>
                         <Button size="sm" variant="ghost-danger" icon={XCircle} onClick={stop(() => change(r, 'cancelled'))} title="İptal et" />

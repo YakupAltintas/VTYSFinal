@@ -9,7 +9,13 @@ import GoogleButton from '../components/GoogleButton.jsx';
 function useAfterAuth() {
   const nav = useNavigate();
   const loc = useLocation();
-  return (user) => nav(user.role === 'admin' ? '/yonetim' : loc.state?.from || '/rezervasyonlarim', { replace: true });
+  // Geri dönülecek sayfa kullanıcının rolüne uygunsa oraya, değilse rolün ana sayfasına
+  return (user) => {
+    const from = loc.state?.from;
+    const admin = user.role === 'admin';
+    const ok = from && from.startsWith('/yonetim') === admin;
+    nav(ok ? from : admin ? '/yonetim' : '/rezervasyonlarim', { replace: true });
+  };
 }
 
 /** Google düğmesinden gelen kimlikle giriş yapar (hesap yoksa açılır). */

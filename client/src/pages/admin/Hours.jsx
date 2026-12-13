@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { api, errMsg, DAY_NAMES } from '../../api.js';
-import { Button, Spinner, useLoad, useToast } from '../../ui.jsx';
+import { Button, Pending, useLoad, useToast } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 import { invalidateHours } from '../../components/SlotPicker.jsx';
 
@@ -9,7 +9,7 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0]; // Pazartesi'den başla
 
 export default function Hours() {
   const toast = useToast();
-  const { data, loading, reload } = useLoad(() => api.get('/hours').then((r) => r.data));
+  const { data, error, reload } = useLoad(() => api.get('/hours').then((r) => r.data));
   const [rows, setRows] = useState({});
   const [busy, setBusy] = useState(null);
 
@@ -23,7 +23,7 @@ export default function Hours() {
     setRows(m);
   }, [data]);
 
-  if (loading || !data || !rows[1]) return <div className="page-center"><Spinner /></div>;
+  if (!data || !rows[1]) return <Pending error={error} retry={reload} />;
   const orig = (d) => {
     const h = data.find((x) => x.day_of_week === d);
     return h ? { is_closed: h.is_closed, open_time: h.open_time?.slice(0, 5) || '11:00', close_time: h.close_time?.slice(0, 5) || '23:00' } : null;
@@ -64,7 +64,7 @@ export default function Hours() {
           );
         })}
       </div>
-      <p className="muted small legend-help">Not: Mevcut rezervasyonlar değişmez; yeni saatler yalnızca yeni rezervasyon ve saat değişikliklerinde uygulanır (veritabanı tetikleyicisi trg_reservation_rules).</p>
+      <p className="muted small legend-help">Not: Yeni saatler yeni rezervasyonlara ve saat değişikliklerine uygulanır (veritabanı tetikleyicisi trg_reservation_rules). Aktif bir rezervasyonu saat dışında bırakacak değişiklik reddedilir; önce o rezervasyonu iptal edin veya taşıyın.</p>
     </div>
   );
 }

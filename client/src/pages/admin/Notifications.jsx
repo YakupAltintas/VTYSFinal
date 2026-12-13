@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Bell, MessageSquareText } from 'lucide-react';
 import { api, fmtDateTime, NOTIF } from '../../api.js';
-import { Empty, Spinner, useLoad } from '../../ui.jsx';
+import { Empty, Pending, useLoad } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 const TONE = { created: 'blue', confirmed: 'green', rescheduled: 'amber', cancelled: 'gray', completed: 'blue', no_show: 'red' };
 
 export default function Notifications() {
   const [type, setType] = useState('');
-  const { data, loading } = useLoad(() => api.get('/admin/notifications', { params: { type: type || undefined } }).then((r) => r.data), [type]);
+  const { data, error, reload } = useLoad(() => api.get('/admin/notifications', { params: { type: type || undefined } }).then((r) => r.data), [type]);
 
   return (
     <div className="admin-page">
@@ -18,7 +18,7 @@ export default function Notifications() {
         {Object.entries(NOTIF).map(([k, v]) => <button key={k} className={type === k ? 'active' : ''} onClick={() => setType(k)}>{v}</button>)}
       </div>
       <div className="card">
-        {loading ? <div className="page-center"><Spinner /></div> : data.length === 0 ? <Empty icon={Bell} title="Kayıt yok" /> : (
+        {!data ? <Pending error={error} retry={reload} /> : data.length === 0 ? <Empty icon={Bell} title="Kayıt yok" /> : (
           <div className="timeline">
             {data.map((n) => (
               <div key={n.id} className="tl-item">

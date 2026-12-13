@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarDays, Users, XCircle, UserX } from 'lucide-react';
 import { api, addDays, todayStr, fmtDate } from '../../api.js';
-import { Spinner, Stat, useLoad } from '../../ui.jsx';
+import { Pending, Stat, useLoad } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 const PRESETS = [
@@ -29,7 +29,7 @@ function Bars({ rows, label, value, sub, height = 180 }) {
 
 export default function Reports() {
   const [range, setRange] = useState({ from: PRESETS[3].from(), to: PRESETS[3].to() });
-  const { data, loading } = useLoad(() => api.get('/admin/reports/daily', { params: range }).then((r) => r.data), [range.from, range.to]);
+  const { data, error, reload } = useLoad(() => api.get('/admin/reports/daily', { params: range }).then((r) => r.data), [range.from, range.to]);
   const weekly = useLoad(() => api.get('/admin/reports/weekly', { params: { weeks: 12 } }).then((r) => r.data));
 
   const sum = (k) => (data?.days || []).reduce((s, d) => s + Number(d[k]), 0);
@@ -48,7 +48,7 @@ export default function Reports() {
         {PRESETS.map((p) => <button key={p.l} className="chip sm" onClick={() => setRange({ from: p.from(), to: p.to() })}>{p.l}</button>)}
       </div>
 
-      {loading || !data ? <div className="page-center"><Spinner /></div> : (
+      {!data ? <Pending error={error} retry={reload} /> : (
         <>
           <div className="stats">
             <Stat icon={CalendarDays} label="Rezervasyon" value={sum('rezervasyon_sayisi')} sub={`${fmtDate(data.from)} – ${fmtDate(data.to)}`} />
@@ -105,7 +105,7 @@ export default function Reports() {
 
       <div className="card pad">
         <div className="card-head"><h2>Haftalık yoğunluk</h2><span className="muted">son 12 hafta</span></div>
-        {weekly.loading || !weekly.data ? <Spinner /> : (
+        {!weekly.data ? <Pending error={weekly.error} retry={weekly.reload} /> : (
           <Bars rows={weekly.data} label={(w) => w.hafta_baslangic.slice(8, 10) + '.' + w.hafta_baslangic.slice(5, 7)}
             value={(w) => Number(w.rezervasyon_sayisi)} sub={(w) => `${w.toplam_kisi} kişi · ${fmtDate(w.hafta_baslangic)} haftası`} />
         )}

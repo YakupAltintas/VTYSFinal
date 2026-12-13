@@ -16,6 +16,7 @@ export const addDays = (d, n) => {
 const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 export const DAY_NAMES = days;
+export const SHORT_DAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 export const dayName = (d) => days[new Date(`${d}T12:00:00`).getDay()];
 /** "2026-10-23 19:00:00" -> "23 Eki 2026" */
 export const fmtDate = (ts) => {
@@ -42,6 +43,10 @@ export const TRANSITIONS = {
   cancelled: [],
   no_show: [],
 };
+/** O an gerçekten yapılabilecek geçişler: "tamamlandı/gelmedi" saat gelince, geçmiş talep onaylanmaz. */
+export const nextStatuses = (r) => TRANSITIONS[r.status].filter((s) => (
+  ['completed', 'no_show'].includes(s) ? !isFuture(r.start_at)
+    : s === 'confirmed' ? isFuture(r.start_at) : true));
 export const NOTIF = {
   created: 'Oluşturuldu', confirmed: 'Onaylandı', rescheduled: 'Saat değişti',
   cancelled: 'İptal', completed: 'Tamamlandı', no_show: 'Gelmedi',

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Plus, Pencil, Trash2, Users, MapPin, Armchair } from 'lucide-react';
 import { api, errMsg } from '../../api.js';
-import { Badge, Button, Empty, Field, Modal, Spinner, useConfirm, useLoad, useToast } from '../../ui.jsx';
+import { Badge, Button, Empty, Field, Modal, Pending, useConfirm, useLoad, useToast } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 export default function Tables() {
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
-  const { data, loading, reload } = useLoad(() => api.get('/admin/tables').then((r) => r.data));
+  const { data, error: loadError, reload } = useLoad(() => api.get('/admin/tables').then((r) => r.data));
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,7 +47,7 @@ export default function Tables() {
       <PageHead title="Masalar" sub="Masa ekleyin, kapasite ve konumlarını düzenleyin, gerektiğinde pasif yapın.">
         <Button icon={Plus} onClick={() => open(null)}>Yeni masa</Button>
       </PageHead>
-      {loading ? <div className="page-center"><Spinner /></div> : data.length === 0 ? <Empty icon={Armchair} title="Henüz masa yok" /> : (
+      {!data ? <Pending error={loadError} retry={reload} /> : data.length === 0 ? <Empty icon={Armchair} title="Henüz masa yok" /> : (
         <div className="tables-grid">
           {data.map((t) => (
             <div key={t.id} className={`table-admin card${t.is_active ? '' : ' inactive'}`}>

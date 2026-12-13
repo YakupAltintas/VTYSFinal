@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Plus, Pencil, Trash2, FolderPlus, BookOpen } from 'lucide-react';
 import { api, errMsg, fmtPrice } from '../../api.js';
-import { Button, Empty, Field, Modal, Spinner, useConfirm, useLoad, useToast } from '../../ui.jsx';
+import { Button, Empty, Field, Modal, Pending, useConfirm, useLoad, useToast } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 export default function MenuAdmin() {
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
-  const { data, loading, reload } = useLoad(() => Promise.all([
+  const { data, error: loadError, reload } = useLoad(() => Promise.all([
     api.get('/menu', { params: { all: 1 } }).then((r) => r.data),
     api.get('/menu/allergens').then((r) => r.data),
   ]));
@@ -16,7 +16,7 @@ export default function MenuAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  if (loading || !data) return <div className="page-center"><Spinner /></div>;
+  if (!data) return <Pending error={loadError} retry={reload} />;
   const [categories, allergens] = data;
 
   const run = async (fn, msg, close) => {

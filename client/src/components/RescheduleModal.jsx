@@ -41,7 +41,13 @@ export default function RescheduleModal({ reservation: r, onClose, onSaved }) {
       });
       toast('Rezervasyon güncellendi');
       onSaved();
-    } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
+      setBusy(false);
+    } catch (e) {
+      setBusy(false);
+      // Masa bu arada doldu: listeyi tazele, hatayı da göster
+      if (e?.response?.status === 409) await check();
+      setError(errMsg(e));
+    }
   };
 
   return (

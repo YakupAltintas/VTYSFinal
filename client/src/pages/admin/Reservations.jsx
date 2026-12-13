@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Check, CheckCheck, UserX, XCircle, CalendarClock, PartyPopper, RotateCcw, CalendarRange } from 'lucide-react';
-import { api, errMsg, fmtDate, fmtTime, isFuture, STATUS, TRANSITIONS } from '../../api.js';
-import { Button, Empty, Spinner, StatusBadge, useConfirm, useLoad, useToast } from '../../ui.jsx';
+import { api, errMsg, fmtDate, fmtTime, isFuture, nextStatuses, STATUS } from '../../api.js';
+import { Button, Empty, Pending, StatusBadge, useConfirm, useLoad, useToast } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 import RescheduleModal from '../../components/RescheduleModal.jsx';
 
@@ -27,7 +27,7 @@ export default function AdminReservations() {
   const [filters, setFilters] = useState(applied);
   useEffect(() => setFilters(applied), [applied]);
   const setApplied = (f) => setSp(Object.fromEntries(Object.entries(f).filter(([, v]) => v)), { replace: true });
-  const { data, loading, reload } = useLoad(
+  const { data, error, reload } = useLoad(
     () => api.get('/admin/reservations', { params: applied }).then((r) => r.data), [applied],
   );
   const [editing, setEditing] = useState(null);
@@ -69,7 +69,7 @@ export default function AdminReservations() {
       </form>
 
       <div className="card">
-        {loading ? <div className="page-center"><Spinner /></div> : data.length === 0 ? (
+        {!data ? <Pending error={error} retry={reload} /> : data.length === 0 ? (
           <Empty icon={CalendarRange} title="Kayıt bulunamadı">Filtreleri değiştirmeyi deneyin.</Empty>
         ) : (
           <div className="table-wrap">
@@ -89,7 +89,7 @@ export default function AdminReservations() {
                     <td><StatusBadge status={r.status} /></td>
                     <td className="right">
                       <div className="row-actions">
-                        {TRANSITIONS[r.status].map((s) => {
+                        {nextStatuses(r).map((s) => {
                           const A = ACTIONS[s];
                           return <Button key={s} size="sm" variant={A.variant} icon={A.icon} onClick={() => change(r, s)} title={A.label}>{s === 'confirmed' ? A.label : null}</Button>;
                         })}

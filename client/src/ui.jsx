@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { X, CheckCircle2, AlertCircle, Info } from 'lucide-react';
-import { STATUS } from './api.js';
+import { STATUS, errMsg } from './api.js';
 
 export const BRAND = 'Lezzet Durağı';
 
@@ -129,9 +129,22 @@ export function useLoad(fn, deps = []) {
   const [loading, setLoading] = useState(true);
   const run = useCallback(() => {
     setLoading(true);
-    return fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(e)).finally(() => setLoading(false));
+    // Hata olursa eski veriyi gösterme: sayfa hata kutusuna düşsün
+    return fn().then((d) => { setData(d); setError(null); }).catch((e) => { setError(e); setData(null); }).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { run(); }, [run]);
   return { data, error, loading, reload: run, setData };
+}
+
+/** Veri henüz yoksa: yükleniyor göstergesi ya da (hata varsa) mesaj ve "Tekrar dene". */
+export function Pending({ error, retry }) {
+  if (!error) return <div className="page-center"><Spinner /></div>;
+  return (
+    <div className="page-center">
+      <Empty icon={AlertCircle} title="Veriler yüklenemedi">
+        {errMsg(error)}{retry && <> <button type="button" className="text-link" onClick={retry}>Tekrar dene</button></>}
+      </Empty>
+    </div>
+  );
 }

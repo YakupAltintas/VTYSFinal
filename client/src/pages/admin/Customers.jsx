@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Search, Users } from 'lucide-react';
 import { api, fmtDate } from '../../api.js';
-import { Badge, Empty, Spinner, useLoad } from '../../ui.jsx';
+import { Badge, Empty, Pending, useLoad } from '../../ui.jsx';
 import { PageHead } from '../../layouts/AdminLayout.jsx';
 
 export default function Customers() {
-  const { data, loading } = useLoad(() => api.get('/admin/customers').then((r) => r.data));
+  const { data, error, reload } = useLoad(() => api.get('/admin/customers').then((r) => r.data));
   const [q, setQ] = useState('');
   const list = (data || []).filter((u) => `${u.full_name} ${u.email} ${u.phone || ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')));
 
@@ -16,7 +16,7 @@ export default function Customers() {
         <div className="input-icon grow"><Search size={16} /><input placeholder="Ad, e-posta veya telefon…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <div className="card">
-        {loading ? <div className="page-center"><Spinner /></div> : list.length === 0 ? <Empty icon={Users} title="Kullanıcı bulunamadı" /> : (
+        {!data ? <Pending error={error} retry={reload} /> : list.length === 0 ? <Empty icon={Users} title="Kullanıcı bulunamadı" /> : (
           <div className="table-wrap">
             <table className="data">
               <thead><tr><th>Ad soyad</th><th>İletişim</th><th>Rol</th><th className="right">Rezervasyon</th><th className="right">Tamamlanan</th><th className="right">Gelmedi</th><th>Son rezervasyon</th><th>Kayıt</th></tr></thead>
