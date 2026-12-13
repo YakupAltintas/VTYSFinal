@@ -25,11 +25,14 @@ Tarayıcıda http://localhost:5173 açılır. Yönetici: `admin@restoran.com` / 
 (Şifre, `%APPDATA%\postgresql\pgpass.conf` dosyasından otomatik okunur.)
 
 ## Canlı demo (sunum)
+Proje klasöründe:
 ```powershell
-chcp 65001
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h localhost -d restoran -f db\demo.sql
+.\demo.ps1
 ```
-Demo tekrar çalıştırılabilir; her seferinde 15.01.2027 tarihli rezervasyonları silip baştan kurar.
+- Türkçe karakterler düzgün görünür, 3. adımdaki beklenen hata **kırmızı** çıkar.
+- Tekrar çalıştırılabilir; her seferinde 15.01.2027 tarihli rezervasyonları silip baştan kurar.
+- "running scripts is disabled" hatası alırsan: `powershell -ExecutionPolicy Bypass -File .\demo.ps1`
+- Yedek (demo çalışmazsa): `docs/demo_ciktisi.txt` (tam çıktı) ve `docs/demo_adim3_ekran.png` (çakışma anı).
 
 ## Sıfırdan kurulum (başka bir bilgisayarda)
 ```powershell

@@ -5,6 +5,7 @@
 -- ADIM 3'TEKİ HATA BEKLENEN DAVRANIŞTIR (çakışma engellendi).
 -- =====================================================================
 \encoding UTF8
+\pset pager off
 \pset border 2
 \pset null '-'
 
