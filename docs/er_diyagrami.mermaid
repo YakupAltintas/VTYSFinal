@@ -1,0 +1,55 @@
+erDiagram
+    users ||--o{ reservations : "yapar (1:N)"
+    tables ||--o{ reservations : "rezerve edilir (1:N)"
+    menu_categories ||--o{ menu_items : "içerir (1:N)"
+    users ||--o{ notification_log : "alır"
+    reservations ||--o{ notification_log : "üretir"
+
+    users {
+        int id PK
+        text name
+        text email UK
+        text password_hash
+        text role "customer | admin"
+    }
+    tables {
+        int id PK
+        text label UK
+        int capacity
+    }
+    reservations {
+        int id PK
+        int user_id FK
+        int table_id FK
+        timestamp starts_at
+        timestamp ends_at
+        int guests
+        text special_note
+        text status "confirmed | cancelled"
+    }
+    menu_categories {
+        int id PK
+        text name UK
+        int sort_order
+    }
+    menu_items {
+        int id PK
+        int category_id FK
+        text name
+        text description
+        numeric price
+        boolean is_available
+    }
+    restaurant_hours {
+        int day_of_week PK "0=Pazar"
+        time open_time
+        time close_time
+        boolean is_closed
+    }
+    notification_log {
+        int id PK
+        int user_id FK
+        int reservation_id FK
+        text type
+        text message
+    }
