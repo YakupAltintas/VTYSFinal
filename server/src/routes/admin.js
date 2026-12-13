@@ -8,7 +8,8 @@ import { validate, DATE_RE, TIME_RE } from '../validate.js';
 const r = Router();
 r.use(requireAuth, requireRole('admin'));
 
-const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, yerel saat
+// YYYY-MM-DD, restoranın saat diliminde (Vercel sunucuları UTC çalışır)
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
 
 // ---------- Panel özeti ----------
 r.get('/dashboard', ah(async (_req, res) => {

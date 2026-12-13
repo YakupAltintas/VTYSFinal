@@ -8,8 +8,9 @@ pg.types.setTypeParser(1700, (v) => Number(v)); // numeric -> sayı (fiyatlar)
 pg.types.setTypeParser(20, (v) => Number(v)); // bigint (COUNT) -> sayı
 
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost:5432/restoran_db',
-  max: 10,
+  // Vercel + Neon entegrasyonu DATABASE_URL (veya POSTGRES_URL) ortam değişkenini kendisi ekler
+  connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL || 'postgres://postgres@localhost:5432/restoran_db',
+  max: process.env.VERCEL ? 3 : 10, // sunucusuz ortamda az bağlantı
 });
 
 export const query = (text, params) => pool.query(text, params).then((r) => r.rows);

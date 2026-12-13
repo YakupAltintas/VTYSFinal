@@ -4,3 +4,6 @@ dist/
 *.log
 .vite/
 db/yedek/
+.vercel/
+.env*.local
+.env.vercel
