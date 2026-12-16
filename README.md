@@ -1,14 +1,27 @@
-# Restoran Rezervasyon ve Menü Yönetim Sistemi
+# Restoran Rezervasyon ve Menü Yönetim Sistemi ("Lezzet Durağı")
 
 Web Veritabanı Uygulamaları dersi final projesi · Dr. Öğr. Üyesi Züleyha Yiner
-Ekip: Yakup Altintaş (230304104), Muhammed Eren Özdemir (210304114)
 
-React (Vite, React Router, Axios) · Node.js (Express) · PostgreSQL 18 (`restoran_db`, 9 tablo)
+| Grup üyesi | Öğrenci no |
+|---|---|
+| Yakup Altintaş | 230304104 |
+| Muhammed Eren Özdemir | 210304114 |
+
+**Canlı sürüm:** https://vtysfinal.vercel.app · **Proje raporu:** [docs/RAPOR.md](docs/RAPOR.md) (tablolar, güvenlik önlemleri, REST API dönüşümü, bilinen eksikler)
+
+Bir restoranın masa rezervasyonlarını ve menüsünü yöneten web uygulaması. Müşteri müsait masayı bulup rezervasyon yapar; aynı masaya aynı saatte ikinci rezervasyonu veritabanı engeller. Yönetici rezervasyonları onaylar, masaları, menüyü ve çalışma saatlerini yönetir, raporları görür.
+
+## Kullanılan teknolojiler
+- **Veritabanı:** PostgreSQL 18 (`restoran_db`, 9 tablo), EXCLUDE (GiST) kısıtı, PL/pgSQL tetikleyici
+- **Sunucu:** Node.js, Express, `pg`, `bcryptjs`, `jsonwebtoken`, `express-validator`, `helmet`, `express-rate-limit`, `google-auth-library`
+- **Arayüz:** React 18 (Vite), React Router, Axios
+- **Yayın:** Vercel (sunucusuz API + statik arayüz), Neon (bulut PostgreSQL)
+- **Test:** Node.js yerleşik test aracı (`node:test`)
 
 ## Özellikler
 
 **Müşteri**
-- Kayıt, giriş, çıkış (JWT, httpOnly çerez, bcrypt)
+- Kayıt, giriş, çıkış (JWT, httpOnly çerez, bcrypt) ve Google ile giriş
 - Tarih, saat, süre ve kişi sayısına göre müsait masa arama (NOT EXISTS sorgusu)
 - Rezervasyon oluşturma, özel gün notu ekleme, iptal ve saat/masa değiştirme
 - Yaklaşan ve geçmiş rezervasyonlar
@@ -36,10 +49,12 @@ React (Vite, React Router, Axios) · Node.js (Express) · PostgreSQL 18 (`restor
 ## Klasörler
 - `db/restoran_db.sql`: veritabanının tam yedeği (pg_dump, plain SQL); `db/schema.sql`: yalnızca şema
 - `db/demo.sql` + `demo.ps1`: sunum için 11 adımlı canlı SQL demosu (tek transaction, sonunda ROLLBACK)
-- `db/migrations/`: şemaya yapılan düzeltmeler (001: Türkçe karakterler)
+- `db/migrations/`: şemaya yapılan düzeltmeler (001: Türkçe karakterler, 002: tetikleyici düzeltmesi)
+- `db/setup.js`: bulut veritabanını kurar (Vercel derlemesinde otomatik çalışır)
+- `server/test/`: API testleri
 - `server/src/`: API (`routes/auth.js`, `tables.js`, `reservations.js`, `menu.js`, `admin.js`)
 - `client/src/`: arayüz (`pages/` müşteri sayfaları, `pages/admin/` yönetim paneli)
-- `docs/`: ER diyagramı, veri modeli, demo çıktısı, proje dokümanı
+- `docs/`: proje raporu (`RAPOR.md`), ER diyagramı, veri modeli, demo çıktısı, sunum dokümanı
 - `eski_v1/`: ilk sürüm (7 tablolu `restoran` veritabanı), yalnızca arşiv
 
 ![ER diyagramı](docs/er_diyagrami.png)
@@ -77,18 +92,22 @@ Kırmızı satırlar beklenen hatalardır. Demo sonunda her şey geri alınır, 
 
 | Metot | Uç nokta | Yetki |
 |---|---|---|
-| POST | `/api/auth/register`, `/login`, `/logout` · GET `/api/auth/me` | Herkes |
+| POST | `/api/auth/register`, `/login`, `/logout`, `/google` · GET `/api/auth/me`, `/api/auth/config` | Herkes |
 | GET | `/api/tables/available?date&time&party_size&duration` | Herkes |
 | POST | `/api/reservations` | Müşteri |
 | GET | `/api/reservations/my` | Müşteri |
 | PATCH | `/api/reservations/:id` (`action: cancel / reschedule`, `status`) | Sahibi / Admin (durum: Admin) |
-| GET / CRUD | `/api/menu`, `/api/menu/categories`, `/api/menu/items`, `/api/menu/allergens` | GET herkes, diğerleri Admin |
+| GET | `/api/menu`, `/api/menu/categories`, `/api/menu/allergens` · `/api/menu?all=1` (satışta olmayanlar dahil) | Herkes · Admin |
+| POST / PUT / DELETE | `/api/menu/categories`, `/api/menu/items` (+ PATCH `/items/:id` satış durumu) | Admin |
 | CRUD | `/api/admin/tables` | Admin |
 | GET | `/api/admin/reservations`, `/schedule`, `/dashboard`, `/notifications`, `/customers` | Admin |
 | GET | `/api/admin/reports/daily?from&to`, `/api/admin/reports/weekly` | Admin |
 | PUT | `/api/admin/hours/:day` · GET `/api/hours` | Admin · Herkes |
+| GET | `/api/health` | Herkes |
 
-Güvenlik: bcrypt, parametreli sorgular (SQL injection), `express-validator` ile girdi doğrulama, `helmet`, CORS, httpOnly JWT çerezi, giriş denemelerinde hız sınırı, `.env` ile gizli anahtar (`server/.env.example`).
+İlk sürümden REST yapısına dönüşümün ayrıntısı raporda: [docs/RAPOR.md](docs/RAPOR.md#3-rest-api-ve-ilk-sürümden-dönüşüm).
+
+Güvenlik: bcrypt ile şifre hashleme, httpOnly + SameSite JWT çerezi (oturum), parametreli sorgular (SQL injection), SameSite çerez + yalnızca JSON + CORS (CSRF), `express-validator` ile girdi doğrulama, `helmet`, giriş denemelerinde hız sınırı, `.env` ile gizli anahtar (`server/.env.example`). Ayrıntılar: [docs/RAPOR.md](docs/RAPOR.md#2-güvenlik-önlemleri).
 
 ## Sıfırdan kurulum (başka bir bilgisayarda)
 ```powershell
@@ -97,3 +116,22 @@ Güvenlik: bcrypt, parametreli sorgular (SQL injection), `express-validator` ile
 copy server\.env.example server\.env   # DATABASE_URL ve JWT_SECRET değerlerini düzenleyin
 .\baslat.ps1
 ```
+
+## Testler
+Ayrı, atılabilir bir veritabanında çalışır (asıl veritabanını kullanmayın):
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres -h localhost -E UTF8 -T template0 restoran_test
+$env:DATABASE_URL="postgres://postgres@localhost:5432/restoran_test"; node db\setup.js
+cd server; $env:TEST_DATABASE_URL=$env:DATABASE_URL; npm test
+```
+
+## Bilinen eksikler
+- Bildirimler simüle: SMS/e-posta gönderilmez, `notification_logs` tablosuna yazılır.
+- Kayıtta e-posta doğrulaması yok (Google ile girişte var).
+- JWT durumsuz: çıkışta çerez silinir, ama token süresi (1 gün) dolmadan sunucudan iptal edilemez.
+- Ayrı CSRF token yok; koruma SameSite çerez, JSON gövde ve CORS ile.
+- Kullanıcı başına rezervasyon sayısı ve en ileri tarih sınırlanmıyor; tarihi geçmiş onaysız talepler otomatik kapanmıyor.
+- Gece yarısını aşan çalışma saati tanımlanamıyor.
+- Şema üç dosyada tutuluyor (`schema.sql`, `restoran_db.sql`, `seed_vercel.sql`); değişiklikler `db/migrations/` ile yapılıp elle eşitleniyor.
+
+Tam liste: [docs/RAPOR.md](docs/RAPOR.md#5-bilinen-eksikler-ve-sınırlamalar).
