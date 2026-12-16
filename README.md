@@ -9,7 +9,7 @@ Web Veritabanı Uygulamaları dersi final projesi · Dr. Öğr. Üyesi Züleyha 
 
 Proje iki kişi birlikte çalışılarak geliştirildi; commit'ler ortak çalışma sırasında Yakup Altintaş'ın GitHub hesabından atıldı.
 
-**Canlı sürüm:** https://vtysfinal.vercel.app · **Proje raporu:** [docs/RAPOR.md](docs/RAPOR.md) (tablolar, güvenlik önlemleri, REST API dönüşümü, bilinen eksikler)
+**Canlı sürüm:** https://vtysfinal.vercel.app · **Proje raporu:** [docs/Rapor.pdf](docs/Rapor.pdf) (görselli PDF) · [docs/RAPOR.md](docs/RAPOR.md) (aynı içerik, metin) — tablolar, güvenlik önlemleri, REST API dönüşümü, bilinen eksikler
 
 Bir restoranın masa rezervasyonlarını ve menüsünü yöneten web uygulaması. Müşteri müsait masayı bulup rezervasyon yapar; aynı masaya aynı saatte ikinci rezervasyonu veritabanı engeller. Yönetici rezervasyonları onaylar, masaları, menüyü ve çalışma saatlerini yönetir, raporları görür.
 
@@ -56,7 +56,7 @@ Bir restoranın masa rezervasyonlarını ve menüsünü yöneten web uygulaması
 - `server/test/`: API testleri
 - `server/src/`: API (`routes/auth.js`, `tables.js`, `reservations.js`, `menu.js`, `admin.js`)
 - `client/src/`: arayüz (`pages/` müşteri sayfaları, `pages/admin/` yönetim paneli)
-- `docs/`: proje raporu (`RAPOR.md`), ER diyagramı, veri modeli, demo çıktısı, sunum dokümanı
+- `docs/`: proje raporu (`Rapor.pdf`, `RAPOR.md`), ER diyagramı, veri modeli, demo çıktısı, sunum dokümanı
 - `eski_v1/`: ilk sürüm (7 tablolu `restoran` veritabanı), yalnızca arşiv
 
 ![ER diyagramı](docs/er_diyagrami.png)
