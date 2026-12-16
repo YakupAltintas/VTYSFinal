@@ -7,6 +7,8 @@ Web Veritabanı Uygulamaları dersi final projesi · Dr. Öğr. Üyesi Züleyha 
 | Yakup Altintaş | 230304104 |
 | Muhammed Eren Özdemir | 210304114 |
 
+Proje iki kişi birlikte çalışılarak geliştirildi; commit'ler ortak çalışma sırasında Yakup Altintaş'ın GitHub hesabından atıldı.
+
 **Canlı sürüm:** https://vtysfinal.vercel.app · **Proje raporu:** [docs/RAPOR.md](docs/RAPOR.md) (tablolar, güvenlik önlemleri, REST API dönüşümü, bilinen eksikler)
 
 Bir restoranın masa rezervasyonlarını ve menüsünü yöneten web uygulaması. Müşteri müsait masayı bulup rezervasyon yapar; aynı masaya aynı saatte ikinci rezervasyonu veritabanı engeller. Yönetici rezervasyonları onaylar, masaları, menüyü ve çalışma saatlerini yönetir, raporları görür.

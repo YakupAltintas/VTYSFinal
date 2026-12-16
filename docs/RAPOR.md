@@ -1,7 +1,7 @@
 # Proje Raporu: Restoran Rezervasyon ve Menü Yönetim Sistemi ("Lezzet Durağı")
 
 **Ders:** Web Veritabanı Uygulamaları · Dr. Öğr. Üyesi Züleyha Yiner
-**Grup üyeleri:** Yakup Altintaş (230304104), Muhammed Eren Özdemir (210304114)
+**Grup üyeleri:** Yakup Altintaş (230304104), Muhammed Eren Özdemir (210304114). Proje birlikte geliştirildi; commit'ler Yakup Altintaş'ın GitHub hesabından atıldı.
 **Canlı sürüm:** https://vtysfinal.vercel.app · **Kaynak kod:** https://github.com/YakupAltintas/VTYSFinal
 
 Müşteriler müsait masa arayıp rezervasyon yapar, rezervasyonunu iptal eder veya saatini değiştirir, menüyü alerjenlere göre süzer. Yönetici rezervasyonları onaylar, masaları, menüyü ve çalışma saatlerini yönetir, yoğunluk raporlarını görür. Teknolojiler: React (Vite), Node.js (Express), PostgreSQL 18.
